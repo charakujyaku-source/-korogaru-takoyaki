@@ -15,8 +15,7 @@ canvas {
 }
 header,
 footer,
-section,
-#power {
+section {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -89,8 +88,7 @@ span {
 footer {
   bottom: 4%;
 }
-#start,
-#power {
+#start {
   background: #ff5241;
   color: white;
   border-width: 4px;
@@ -105,15 +103,6 @@ p {
   font-size: min(3.1vw, 1.9vh);
   margin: 2vh 0 0;
 }
-#power {
-  bottom: 4%;
-  font-size: 16px;
-  padding: 9px 20px;
-}
-#power:disabled {
-  background: #263658;
-  box-shadow: none;
-}
 @media (max-height: 510px) {
   section {
     top: 13%;
@@ -122,8 +111,7 @@ p {
   p {
     display: none;
   }
-  #start,
-  #power {
+  #start {
     padding: 4px 20px;
   }
   header {
@@ -246,20 +234,69 @@ body {
   #stats > div:not(.condition, .scale) {
     line-height: 1.55;
   }
-  #power {
-    left: auto;
-    right: 3%;
-    transform: none;
-    padding: 9px 12px;
-    font-size: 14px;
-  }
 }
 @media (max-width: 340px) {
   #stats {
     font-size: 10px;
   }
-  #power {
-    padding: 9px 6px;
-    font-size: 12px;
+}
+#mission {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff9dc;
+  background: #172441ed;
+  border: 2px solid #ffcf5d;
+  padding: 0.62em 1.15em;
+  border-radius: 2em;
+  white-space: nowrap;
+  font-size: clamp(12px, 1.5vw, 18px);
+  pointer-events: none;
+}
+#mission.ready {
+  background: #ffbe32;
+  color: #262447;
+  border-color: #fff;
+}
+@media (max-width: 960px) {
+  #mission {
+    top: calc(3% + 64px);
+    font-size: clamp(10px, 2.9vw, 15px);
   }
+}
+body[data-world="1"] {
+  background: linear-gradient(#6ac5f8, #ffffd9 60%);
+}
+body[data-world="2"] {
+  background: linear-gradient(#45216d, #ff9964 55%);
+}
+body[data-world="3"] {
+  background: radial-gradient(
+    ellipse at 78% 45%,
+    #472578,
+    #0c1439 45%,
+    #020617
+  );
+}
+.won section {
+  top: 10%;
+  transform: translateX(-50%);
+}
+.won h1 {
+  font-size: min(6.3vh, 8.3vw);
+  margin: 1.6vh 0;
+}
+.won #score {
+  position: fixed;
+  top: 63vh;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: min(3vw, 16px);
+}
+.won p {
+  display: none;
+}
+.won footer {
+  bottom: 6%;
 }

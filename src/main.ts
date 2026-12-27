@@ -4,7 +4,7 @@ import { Run, rules } from "./game.ts";
 import { draw } from "./draw.ts";
 const el = (s: string) => document.querySelector<HTMLElement>(s)!;
 const start = el("#start"),
-  power = document.querySelector<HTMLButtonElement>("#power")!,
+  mission = el("#mission"),
   pause = el("#pause"),
   best = el("#best");
 let mode = "title",
@@ -33,15 +33,28 @@ function screen(next: string) {
   mode = next;
   keys.clear();
   touch = 0;
+  document.body.classList.toggle("won", g.won);
+  el("small").textContent = g.won ? "BLACK HOLE" : "TAKOYAKI CITY";
   const playing = mode === "play";
   el("section").hidden = el("footer").hidden = playing;
-  pause.hidden = power.hidden = !playing;
+  pause.hidden = mission.hidden = !playing;
   el("#stats").hidden = !playing;
-  best.textContent = "★ BEST  " + record + " pt";
-  if (mode === "pause" || mode === "end") {
-    el("h1").textContent = mode === "pause" ? "ひと休み" : "走行終了";
+  best.textContent = "BEST  " + record + " pt";
+  if (!playing && mode !== "title") {
+    el("h1").textContent =
+      mode === "pause"
+        ? "ひと休み"
+        : g.won
+          ? "ブラックホール誕生！"
+          : "走行終了";
     el("#score").textContent =
-      Math.floor(g.distance) + " m　★ " + g.stars + "　" + g.score + " pt";
+      Math.floor(g.distance) +
+      " m　" +
+      g.stats.size +
+      "倍" +
+      "　" +
+      g.score +
+      " pt";
     start.textContent = mode === "pause" ? "▶　再開" : "▶　もう一度";
   }
 }
@@ -55,7 +68,7 @@ function launch() {
 }
 start.onclick = launch;
 pause.onclick = () => screen("pause");
-power.onclick = () => g.activate();
+
 el("#sound").onclick = () => {
   muted = !muted;
   el("#sound").textContent = muted ? "×" : "♪";
@@ -77,7 +90,6 @@ addEventListener("keydown", (e) => {
     if (mode === "play") screen("pause");
     else if (mode === "pause") launch();
   } else if (e.code === "Space" && mode !== "play") launch();
-  else if (mode === "play" && ["Space", "KeyB"].includes(e.code)) g.activate();
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 addEventListener("blur", () => {
@@ -96,7 +108,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onlostpointercapture = () => (touch = 0);
 if (matchMedia("(pointer:coarse)").matches)
-  el("p").textContent = "画面の左右を長押しで移動　/　★を集めて加速";
+  el("p").textContent = "画面の左右を長押しで移動　/　小麦粉で大きくなろう";
 let last = performance.now(),
   acc = 0;
 function frame(now: number) {
@@ -106,14 +118,15 @@ function frame(now: number) {
     acc -= rules.step;
     if (mode !== "play") continue;
     const hp = g.hp,
-      stars = g.stars;
+      event = g.event;
     g.tick(
       touch ||
         Number(keys.has("KeyD") || keys.has("ArrowRight")) -
           Number(keys.has("KeyA") || keys.has("ArrowLeft")),
     );
-    if (hp !== g.hp || stars !== g.stars) beep(hp > g.hp ? 100 : 830);
-    if (!g.hp) {
+    if (hp !== g.hp || event !== g.event)
+      beep(hp > g.hp ? 100 : g.won ? 58 : g.breach ? 130 : 830 - g.stage * 170);
+    if (!g.hp || g.won) {
       record = Math.max(record, g.score);
       try {
         localStorage.setItem(key, String(record));
@@ -122,20 +135,18 @@ function frame(now: number) {
     }
   }
   if (mode === "play") {
-    updateStats(g.stats);
+    updateStats(g.stats, g.level.start + g.level.count * g.level.gain);
     best.textContent =
-      "♥".repeat(g.hp) +
+      (g.stage ? "" : "HP " + g.hp) +
       "　" +
       Math.floor(g.distance) +
       " m　" +
       g.score +
       " pt";
-    power.disabled = g.power < rules.charge || !!g.boost;
-    power.textContent = g.boost
-      ? "無敵！ " + Math.ceil(g.boost)
-      : power.disabled
-        ? "★ " + g.power + " / " + rules.charge
-        : "★ 加速！";
+    const text =
+      "0" + (g.stage + 1) + "　" + g.level.name + "　｜　" + g.objective;
+    if (mission.textContent !== text) mission.textContent = text;
+    mission.classList.toggle("ready", g.ready);
   }
   draw(g, mode === "title", now / 1000);
   requestAnimationFrame(frame);

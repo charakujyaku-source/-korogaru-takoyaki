@@ -156,37 +156,120 @@ export function pickup(type: string) {
         0,
         0.28 + i * 0.29,
       );
-  } else {
-    const path = new T.Shape();
-    if (type === "star") {
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 ? 0.33 : 0.71,
-          a = (-i * Math.PI) / 5;
-        const x = r * Math.sin(a),
-          y = r * Math.cos(a);
-        if (i) path.lineTo(x, y);
-        else path.moveTo(x, y);
-      }
-    } else {
-      path.moveTo(0, -0.57);
-      for (const s of [1, -1]) {
-        if (s === 1) path.bezierCurveTo(1.5, 0.45, 0.29, 0.94, 0, 0.32);
-        else path.bezierCurveTo(-0.29, 0.94, -1.5, 0.45, 0, -0.57);
-      }
-    }
-    const m = mat(type === "star" ? "#ffbe00" : "#ff1242", 60);
-    m.emissive.set(type === "star" ? "#ac5600" : "#981022");
+  } else if (type === "flour") {
+    const paper = mat("#ffeab8");
+    const red = mat("#ed4836");
+    const label = texture(256, 320, (c) => {
+      c.fillStyle = "#fff6db";
+      c.fillRect(0, 0, 256, 320);
+      c.fillStyle = "#d13920";
+      c.fillRect(0, 0, 256, 55);
+      c.fillRect(0, 268, 256, 52);
+      c.textAlign = "center";
+      c.fillStyle = "white";
+      c.font = "bold 34px sans-serif";
+      c.fillText("FLOUR", 128, 40);
+      c.fillStyle = "#442719";
+      c.font = "900 78px sans-serif";
+      c.fillText("小麦粉", 128, 232);
+      c.fillStyle = "#e9a228";
+      for (let j = 0; j < 3; j++)
+        for (const side of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(128 + side * 17, 80 + j * 26, 10, 22, side * 0.85, 0, 7);
+          c.fill();
+        }
+    });
+    mesh(group, new T.BoxGeometry(1.35, 1.68, 0.7), paper, 0, 0.99);
     mesh(
       group,
-      new T.ExtrudeGeometry(path, {
-        depth: 0.13,
-        bevelSize: 0.052,
-        bevelThickness: 0.055,
-      }),
-      m,
+      new T.PlaneGeometry(1.36, 1.68),
+      new T.MeshBasicMaterial({ map: label }),
       0,
-      1,
+      0.99,
+      0.36,
     );
+    mesh(group, new T.BoxGeometry(1.43, 0.14, 0.76), red, 0, 1.83);
+    mesh(
+      group,
+      new T.TorusGeometry(0.89, 0.044, 8, 36),
+      new T.MeshBasicMaterial({ color: 0xffd845 }),
+      0,
+      0.1,
+    ).rotation.x = Math.PI / 2;
+  } else if (type === "house") {
+    const wall = mat("#ffdaa3"),
+      roof = mat("#bc452c"),
+      window = mat("#417891");
+    mesh(group, new T.BoxGeometry(2.65, 1.86, 2.18), wall, 0, 0.93);
+    mesh(group, new T.ConeGeometry(2.25, 1.38, 4), roof, 0, 2.48).rotation.y =
+      Math.PI / 4;
+    mesh(
+      group,
+      new T.BoxGeometry(0.47, 1.15, 0.1),
+      mat("#854e39"),
+      0,
+      0.58,
+      1.1,
+    );
+    for (const x of [-0.84, 0.84]) {
+      mesh(group, new T.BoxGeometry(0.62, 0.63, 0.11), window, x, 1.04, 1.1);
+      mesh(group, new T.BoxGeometry(0.06, 0.65, 0.12), wall, x, 1.04, 1.12);
+    }
+    mesh(group, new T.BoxGeometry(0.36, 1, 0.39), roof, 0.77, 2.5, -0.38);
+  } else if (type === "tower") {
+    const map = texture(128, 256, (c) => {
+      c.fillStyle = "#213659";
+      c.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 5; i++)
+        for (let j = 0; j < 10; j++) {
+          c.fillStyle = Math.random() < 0.45 ? "#ffe294" : "#589bc3";
+          c.fillRect(6 + i * 24, 5 + j * 25, 18, 17);
+        }
+    });
+    mesh(
+      group,
+      new T.BoxGeometry(2.25, 4.6, 2.25),
+      new T.MeshBasicMaterial({ map }),
+      0,
+      2.3,
+    );
+    mesh(group, new T.BoxGeometry(1.3, 0.52, 1.4), mat("#788fac"), 0, 4.83);
+    mesh(group, new T.CylinderGeometry(0.04, 0.07, 1), mat("#ff8143"), 0, 5.56);
+  } else if (type === "planet") {
+    const map = texture(512, 256, (c) => {
+      for (let j = 0; j < 256; j++) {
+        c.fillStyle =
+          "hsl(" +
+          (22 + 8 * Math.sin(j * 0.15)) +
+          ",85%," +
+          (60 +
+            14 * Math.sin(j * 0.2) +
+            7 * Math.cos(j * 0.45) +
+            Math.random() * 6) +
+          "%)";
+        c.fillRect(0, j, 512, 1);
+      }
+    });
+    mesh(
+      group,
+      new T.SphereGeometry(1.26, 40, 28),
+      new T.MeshPhongMaterial({ map }),
+      0,
+      1.3,
+    ).rotation.z = 0.33;
+    mesh(
+      group,
+      new T.RingGeometry(1.58, 2.1, 56),
+      new T.MeshBasicMaterial({
+        color: "#ffdd98",
+        side: T.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+      }),
+      0,
+      1.3,
+    ).rotation.set(1.38, 0.23, 0.1);
   }
   return group;
 }

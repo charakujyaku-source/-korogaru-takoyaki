@@ -2,7 +2,8 @@ import * as T from "three";
 import { city } from "./city.ts";
 import { height, grade, period } from "./terrain.ts";
 import { mesh, texture, pickup, dumpling } from "./art.ts";
-import type { Run } from "./game.ts";
+import { worlds } from "./worlds.ts";
+import { rules, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
 const context = canvas.getContext("webgl2", { alpha: true, antialias: false });
 if (!context) {
@@ -38,20 +39,13 @@ function shadow() {
   return mesh(scene, shadowGeo, shade);
 }
 const contact = shadow();
-const aura = mesh(
-  scene,
-  new T.SphereGeometry(1, 32, 16),
-  new T.MeshBasicMaterial({
-    color: 0xffad16,
-    transparent: true,
-    opacity: 0.29,
-    blending: T.AdditiveBlending,
-  }),
-);
+const updateWorld = worlds(scene);
 const pool = {
   cone: [pickup("cone")],
-  star: [pickup("star")],
-  heart: [pickup("heart")],
+  flour: [pickup("flour")],
+  house: [pickup("house")],
+  tower: [pickup("tower")],
+  planet: [pickup("planet")],
 };
 const shadows: T.Mesh[] = [];
 let menuRendered = false;
@@ -73,37 +67,45 @@ export function draw(g: Run, menu: boolean, t: number) {
   if (menu && menuRendered) return;
   menuRendered = menu;
   const d = g.distance % period,
-    x = g.x * 4.88,
-    y = height(d),
-    angle = Math.atan(grade(d));
+    x =
+      g.x * 4.88 +
+      (g.breach ? Math.sign(g.x) * (1 - g.breach / rules.breachTime) * 2 : 0),
+    y = g.stage ? 0 : height(d),
+    angle = g.stage ? 0 : Math.atan(grade(d));
+  street.visible = next.visible = g.stage === 0;
+  updateWorld(g, t, x, y);
+  const scale = g.scale;
+
   // Recycle the city outside the visible distance, keeping geometry near the origin.
   street.position.z = d;
   next.position.z = d < 18 ? d + period : d - period;
   const portrait = Math.max(1, 1.21 / camera.aspect);
   const back = menu
     ? Math.max(5.6, 2.2 / camera.aspect)
-    : 6.8 * Math.sqrt(portrait);
+    : (6.8 + (scale - 1) * 4) * Math.sqrt(portrait);
   const pitch = menu ? 0.14 : 0.32;
   const offset = menu ? 0.118 : 0.19;
   const elevation = Math.tan(Math.atan(offset) + pitch - angle * 0.68) * back;
   camera.position.set(
     menu ? 0 : x * Math.max(0.44, 1 - camera.aspect * 0.79),
-    y + 0.8 + elevation,
+    y + 0.8 * scale + elevation,
     back,
   );
   camera.rotation.x = angle * 0.68 - pitch;
-  ball.position.set(x, y + 0.8 / Math.cos(angle), 0);
-  ball.rotation.set(
-    menu ? -0.14 : -g.distance / 0.81,
-    menu ? 0.13 : 0,
-    -x * 0.6,
-  );
-  ball.visible = !g.shield || Math.floor(t * 9) % 2 === 0;
-  aura.visible = !!g.boost;
-  aura.position.copy(ball.position);
+  if (g.won) {
+    camera.position.set(0, 0, Math.max(9, 8.6 / camera.aspect));
+    camera.rotation.x = 0;
+  }
+  ball.scale.setScalar(scale);
+  contact.scale.setScalar(scale);
+  contact.visible = g.stage !== 3;
+  ball.position.set(x, y + (0.8 * scale) / Math.cos(angle), 0);
+  ball.rotation.set(menu ? -0.14 : -g.spin, menu ? 0.13 : 0, -x * 0.6);
+  ball.visible = !g.won && (!g.shield || Math.floor(t * 9) % 2 === 0);
+
   contact.position.set(x + 0.07, y + 0.035, 0);
   contact.rotation.x = angle;
-  const count = { star: 0, cone: 0, heart: 0 };
+  const count = { flour: 0, cone: 0, house: 0, tower: 0, planet: 0 };
   g.drops.forEach((drop, i) => {
     const arr = pool[drop.type],
       j = count[drop.type]++;
@@ -111,20 +113,37 @@ export function draw(g: Run, menu: boolean, t: number) {
     const obj = arr[j];
     if (!obj.parent) scene.add(obj);
     obj.visible = true;
-    obj.position.set(drop.x * 4.88, height(drop.z), g.distance - drop.z);
+    obj.position.set(
+      drop.x * 4.88,
+      g.stage ? 0 : height(drop.z),
+      g.distance - drop.z,
+    );
     obj.rotation.set(
       drop.type === "cone" ? Math.atan(grade(drop.z)) : 0,
-      drop.type === "cone" ? 0 : 0.56 * Math.sin(t * 3),
+      drop.type === "flour"
+        ? 0.22 * Math.sin(g.time * 3)
+        : drop.type === "planet"
+          ? g.time * 0.34
+          : 0,
       0,
     );
+    // Shrink and tip the target into the rolling ball at close range.
+    const pull =
+      g.stage && Math.abs(drop.x - g.x) < 0.42 + 0.1 * g.progress
+        ? Math.max(0, 1 - (drop.z - g.distance) / 4)
+        : 0;
+    obj.scale.setScalar(1 - 0.72 * pull);
+    obj.rotation.z = pull * 1.4;
+    obj.position.x = T.MathUtils.lerp(obj.position.x, x, pull);
+    obj.position.y += pull * 0.72;
     const s = (shadows[i] ??= shadow());
-    s.visible = true;
+    s.visible = g.stage !== 3;
     s.position.copy(obj.position);
     s.position.y += 0.04;
-    s.rotation.x = Math.atan(grade(drop.z));
-    s.scale.setScalar(0.75);
+    s.rotation.x = g.stage ? 0 : Math.atan(grade(drop.z));
+    s.scale.setScalar(g.stage ? 1.65 : 0.75);
   });
-  for (const type of ["star", "cone", "heart"] as const)
+  for (const type of ["flour", "cone", "house", "tower", "planet"] as const)
     for (let j = count[type]; j < pool[type].length; j++)
       pool[type][j].visible = false;
   for (let j = g.drops.length; j < shadows.length; j++)

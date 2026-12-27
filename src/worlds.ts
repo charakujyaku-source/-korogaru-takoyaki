@@ -1,0 +1,260 @@
+import * as T from "three";
+import { mat, mesh, texture } from "./art.ts";
+import { height, grade } from "./terrain.ts";
+import type { Run } from "./game.ts";
+
+function district(high: boolean) {
+  const district = new T.Group();
+  const map = texture(512, 512, (c) => {
+    c.fillStyle = high ? "#333354" : "#78a35d";
+    c.fillRect(0, 0, 512, 512);
+    c.fillStyle = high ? "#464c71" : "#c3be9a";
+    c.fillRect(0, 192, 512, 112);
+    c.fillStyle = high ? "#253051" : "#e0c695";
+    c.fillRect(136, 0, 240, 512);
+    c.fillStyle = high ? "#ffbd61" : "#fbf2de";
+    for (const x of [144, 364]) c.fillRect(x, 0, 4, 512);
+    for (const x of [218, 292])
+      for (let j = 0; j < 512; j += 64) c.fillRect(x, j, 3, 25);
+  });
+  map.wrapT = T.RepeatWrapping;
+  map.repeat.y = 7;
+  mesh(
+    district,
+    new T.PlaneGeometry(32, 224),
+    new T.MeshBasicMaterial({ map }),
+    0,
+    -0.02,
+    -90,
+  ).rotation.x = -Math.PI / 2;
+  const box = new T.BoxGeometry();
+  const buildings = new T.InstancedMesh(box, new T.MeshLambertMaterial(), 320);
+  const dummy = new T.Object3D();
+  let n = 0;
+  function block(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: string,
+  ) {
+    dummy.position.set(x, y, z);
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    buildings.setMatrixAt(n, dummy.matrix);
+    buildings.setColorAt(n++, new T.Color(color));
+  }
+  for (let i = 0; i < 20; i++)
+    for (const side of [-1, 1]) {
+      const x = side * (10 + Math.random() * 2),
+        z = 14 - i * 8;
+      const h = high ? 6 + Math.random() * 13 : 2 + Math.random() * 2;
+      block(x, h / 2, z, 4, h, 4, high ? "#35346a" : "#fff5c9");
+      block(x, h, z, 4.4, 0.52, 4.4, high ? "#786497" : "#c35e46");
+      for (let j = 0; j < 4; j++)
+        block(
+          x - side * 2,
+          (h * (j + 1)) / 5,
+          z,
+          0.12,
+          0.13,
+          3.6,
+          high ? "#ffcf82" : "#587080",
+        );
+      block(side * 17, 0, z, 6, h * 2, 7, high ? "#463b74" : "#508250");
+    }
+  buildings.count = n;
+  district.add(buildings);
+  return district;
+}
+
+export function worlds(scene: T.Scene) {
+  const suburb = district(false),
+    metro = district(true);
+  const cosmos = new T.Group(),
+    hole = new T.Group();
+  scene.add(suburb, metro, cosmos, hole);
+  const dots = new T.BufferGeometry();
+  const stars = Array.from({ length: 5400 }, () => Math.random() * 120 - 60);
+  dots.setAttribute("position", new T.Float32BufferAttribute(stars, 3));
+  cosmos.add(
+    new T.Points(
+      dots,
+      new T.PointsMaterial({ color: "#eff8ff", size: 0.12, fog: false }),
+    ),
+  );
+  const planet = mesh(
+    cosmos,
+    new T.SphereGeometry(13, 48, 32),
+    mat("#457cde"),
+    -21,
+    4,
+    -43,
+  );
+  mesh(
+    cosmos,
+    new T.TorusGeometry(13.3, 0.17, 8, 80),
+    new T.MeshBasicMaterial({ color: "#78eaff" }),
+    -21,
+    4,
+    -43,
+  );
+  const path = texture(128, 256, (c) => {
+    c.fillStyle = "#a5c8ff";
+    for (const x of [2, 43, 84, 125]) c.fillRect(x, 0, 1, 256);
+    c.fillRect(0, 0, 128, 2);
+  });
+  path.wrapT = T.RepeatWrapping;
+  path.repeat.y = 18;
+  const spaceRoad = mesh(
+    cosmos,
+    new T.PlaneGeometry(10, 108),
+    new T.MeshBasicMaterial({ map: path, transparent: true, opacity: 0.44 }),
+    0,
+    0,
+    -45,
+  );
+  spaceRoad.rotation.x = -Math.PI / 2;
+  const core = mesh(
+    hole,
+    new T.SphereGeometry(1.15, 48, 32),
+    new T.MeshBasicMaterial({ color: 0x020109 }),
+  );
+  const light = new T.MeshBasicMaterial({ color: "#fff3bc" });
+  mesh(core, new T.TorusGeometry(1.16, 0.035, 12, 100), light);
+  const disk = new T.Group();
+  hole.add(disk);
+  for (let i = 0; i < 38; i++) {
+    const r = 1.2 + i * 0.066;
+    const band = mesh(
+      disk,
+      new T.RingGeometry(r, r + 0.072, 100),
+      new T.MeshBasicMaterial({
+        color: i < 5 ? "#fff8c7" : i < 18 ? "#ff9b28" : "#ee3e58",
+        side: T.DoubleSide,
+        transparent: true,
+        opacity: (1 - i / 38) * (0.48 + Math.random() * 0.52),
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    band.rotation.z = i;
+  }
+  const swirl = new T.InstancedMesh(new T.SphereGeometry(1, 5, 4), light, 145);
+  hole.add(swirl);
+  let formed = 0;
+  const rails = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshLambertMaterial(),
+    120,
+  );
+  scene.add(rails);
+  const part = new T.Object3D();
+  const debris = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshLambertMaterial(),
+    24,
+  );
+  scene.add(debris);
+  let previous = -1;
+  return (g: Run, t: number, x: number, y: number) => {
+    const level = g.stage,
+      space = level === 3;
+    if (previous !== level) {
+      previous = level;
+      document.body.dataset.world = String(level);
+      scene.fog = space
+        ? null
+        : new T.FogExp2(["#ffeed9", "#fff6cc", "#dd96ad"][level], 0.018);
+    }
+    suburb.visible = level === 1;
+    metro.visible = level === 2;
+    suburb.position.z = metro.position.z = g.distance % 32;
+    cosmos.visible = space;
+    spaceRoad.visible = !g.won;
+    cosmos.children[0].rotation.z = g.time * 0.018;
+    path.offset.y = -g.distance / 6;
+    planet.rotation.y = t * 0.05;
+    if (!hole.visible && g.won) formed = t;
+    hole.visible = g.won;
+    if (g.won) {
+      hole.position.set(0, 0, 0);
+      disk.rotation.set(1.32, 0, 0.22, "ZXY");
+      disk.rotation.z = 0.22 + 0.12 * Math.sin(t);
+      hole.scale.setScalar(
+        Math.min(1, (t - formed) * 1.5 + 0.01) * (1 + 0.04 * Math.sin(t * 3)),
+      );
+      for (let i = 0; i < swirl.count; i++) {
+        const u = (t * 0.34 + i * 0.618) % 1,
+          r = 1 + 4.8 * (1 - u) ** 2,
+          a = i * 4.31 + u * 11;
+        part.position.set(
+          Math.sin(a) * r,
+          Math.sin(a) * r * 0.2 + Math.cos(a) * r * 0.29,
+          Math.cos(a) * r,
+        );
+        part.scale.setScalar(0.024 * (1 - u * 0.65));
+        part.updateMatrix();
+        swirl.setMatrixAt(i, part.matrix);
+      }
+      swirl.instanceMatrix.needsUpdate = true;
+    }
+    rails.visible = level === 0;
+    if (rails.visible) {
+      let n = 0;
+      for (const side of [-1, 1])
+        for (let i = -3; i < 27; i++) {
+          const d = Math.floor(g.distance / 3) * 3 + i * 3;
+          if (g.breach && Math.sign(x) === side && Math.abs(g.distance - d) < 4)
+            continue;
+          for (const post of [false, true]) {
+            part.position.set(
+              side * 5.21,
+              height(d) + (post ? 0.51 : 0.84),
+              g.distance - d,
+            );
+            part.rotation.x = post ? 0 : Math.atan(grade(d));
+            if (post) part.scale.set(0.16, 1.02, 0.16);
+            else part.scale.set(0.16, 0.39, 3.17);
+            part.updateMatrix();
+            rails.setMatrixAt(n, part.matrix);
+            rails.setColorAt(
+              n++,
+              new T.Color(post ? "#687688" : g.ready ? "#ffae23" : "#dae6ee"),
+            );
+          }
+        }
+      rails.count = n;
+      rails.instanceMatrix.needsUpdate = true;
+      rails.instanceColor!.needsUpdate = true;
+    }
+    const e = g.event;
+    const u = e ? (g.time - e.time) / 0.64 : 2;
+    debris.visible = u < 1 && !g.won;
+    if (e && debris.visible) {
+      for (let i = 0; i < 24; i++) {
+        const a = i * 2.4 + u * 3,
+          r = Math.sin(u * Math.PI) * (1 + (i % 4) * 0.5);
+        part.position.set(
+          T.MathUtils.lerp(e.x * 4.88, x, u) + Math.sin(a) * r,
+          y + 0.8 + Math.sin(u * Math.PI) * (1 + (i % 5) * 0.64),
+          Math.cos(a) * r - 1 + u,
+        );
+        part.scale.setScalar((0.13 + (i % 4) * 0.075) * (1 - u));
+        part.rotation.set(a, u * 12, i);
+        part.updateMatrix();
+        debris.setMatrixAt(i, part.matrix);
+        debris.setColorAt(
+          i,
+          new T.Color(
+            i % 3 ? "#ffcb61" : e.type === "house" ? "#c6512c" : "#fff8dc",
+          ),
+        );
+      }
+      debris.instanceMatrix.needsUpdate = true;
+      debris.instanceColor!.needsUpdate = true;
+    }
+  };
+}
