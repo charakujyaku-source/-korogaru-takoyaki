@@ -1,0 +1,155 @@
+body {
+  margin: 0;
+  color: #212c50;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+  font-weight: 900;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+}
+header,
+footer,
+section,
+#power {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+header {
+  top: 3%;
+  width: 94%;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+button,
+strong,
+p,
+small,
+#score:not(:empty) {
+  background: #fff8df;
+  border: 3px solid #212c50;
+  border-radius: 30px;
+  box-shadow: 0 4px #212c50;
+  padding: 8px 16px;
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  font-size: 20px;
+  min-width: 48px;
+  padding: 7px;
+}
+button:hover {
+  filter: brightness(1.09);
+}
+button:active {
+  translate: 0 3px;
+}
+strong {
+  margin-right: auto;
+  font-size: clamp(12px, 2vw, 18px);
+}
+section {
+  top: 15%;
+  transform: translateX(-50%) rotate(-4deg);
+  pointer-events: none;
+}
+small {
+  background: #24365b;
+  color: white;
+  font-size: clamp(10px, 1.6vh, 17px);
+  letter-spacing: 3px;
+  box-shadow: none;
+}
+h1 {
+  margin: 2vh 0;
+  font-size: min(13vh, 17vw);
+  line-height: 1.06;
+  color: #fff9df;
+  letter-spacing: -0.07em;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.13em #22294b;
+  text-shadow:
+    0 0.09em #22294b,
+    0 0.13em #fff6ce;
+}
+span {
+  display: block;
+  color: #ffbd32;
+}
+footer {
+  bottom: 4%;
+}
+#start,
+#power {
+  background: #ff5241;
+  color: white;
+  border-width: 4px;
+  padding: 10px 42px;
+  font-size: clamp(18px, 3.4vh, 36px);
+  text-shadow: 0 2px #952729;
+  box-shadow:
+    inset 0 4px #ff9581,
+    0 6px #212c50;
+}
+p {
+  font-size: min(3.1vw, 1.9vh);
+  margin: 2vh 0 0;
+}
+#power {
+  bottom: 4%;
+  font-size: 16px;
+  padding: 9px 20px;
+}
+#power:disabled {
+  background: #263658;
+  box-shadow: none;
+}
+@media (max-height: 510px) {
+  section {
+    top: 13%;
+  }
+  small,
+  p {
+    display: none;
+  }
+  #start,
+  #power {
+    padding: 4px 20px;
+  }
+  header {
+    top: 2%;
+  }
+}
+@media (max-width: 480px) {
+  header {
+    gap: 4px;
+  }
+  header button {
+    min-width: 38px;
+    padding: 5px;
+  }
+  strong {
+    padding: 7px 9px;
+  }
+}
+@media (max-height: 650px) and (min-aspect-ratio: 1) {
+  footer {
+    bottom: 2%;
+  }
+  section {
+    top: 14%;
+  }
+  h1 {
+    font-size: 12vh;
+  }
+}
