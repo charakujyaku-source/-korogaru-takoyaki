@@ -1,7 +1,7 @@
 import { earth } from "./earth.ts";
 import * as T from "three";
 import { mat, mesh, texture } from "./art.ts";
-import { height, grade } from "./terrain.ts";
+import { offset, turn } from "./terrain.ts";
 import type { Run } from "./game.ts";
 
 function district(high: boolean) {
@@ -152,6 +152,7 @@ export function worlds(scene: T.Scene) {
     new T.MeshLambertMaterial(),
     120,
   );
+  rails.frustumCulled = false;
   scene.add(rails);
   const part = new T.Object3D();
   const debris = new T.InstancedMesh(
@@ -160,7 +161,8 @@ export function worlds(scene: T.Scene) {
     24,
   );
   scene.add(debris);
-  let previous = -1;
+  let previous = -1,
+    collapseAt: number | null = null;
   return (g: Run, t: number, x: number, y: number) => {
     const level = g.stage,
       space = g.inSpace;
@@ -217,13 +219,14 @@ export function worlds(scene: T.Scene) {
             continue;
           for (const post of [false, true]) {
             part.position.set(
-              side * 5.21,
-              height(d) + (post ? 0.51 : 0.84),
+              side * 5.21 + offset(g.distance, d - g.distance),
+              post ? 0.51 : 0.84,
               g.distance - d,
             );
-            part.rotation.x = post ? 0 : Math.atan(grade(d));
+            const slope = turn(g.distance, d - g.distance);
+            part.rotation.set(0, -Math.atan(slope), 0);
             if (post) part.scale.set(0.16, 1.02, 0.16);
-            else part.scale.set(0.16, 0.39, 3.17);
+            else part.scale.set(0.16, 0.39, 3.17 * Math.hypot(1, slope));
             part.updateMatrix();
             rails.setMatrixAt(n, part.matrix);
             rails.setColorAt(
@@ -235,6 +238,28 @@ export function worlds(scene: T.Scene) {
       rails.count = n;
       rails.instanceMatrix.needsUpdate = true;
       rails.instanceColor!.needsUpdate = true;
+    }
+    if (!g.collapsed) collapseAt = null;
+    if (g.collapsed) {
+      collapseAt ??= t;
+      const age = Math.min(1, (t - collapseAt) / 0.95);
+      debris.visible = age < 1;
+      for (let i = 0; i < 24; i++) {
+        const a = i * 2.4;
+        part.position.set(
+          x + Math.sin(a) * age * (1 + (i % 4)),
+          y + Math.max(0.12, 0.65 + age * (3 + (i % 5)) - age * age * 10),
+          Math.cos(a) * age * 2,
+        );
+        part.scale.setScalar((0.12 + (i % 4) * 0.07) * (1 - age ** 4));
+        part.rotation.set(age * 5, i, age * 9);
+        part.updateMatrix();
+        debris.setMatrixAt(i, part.matrix);
+        debris.setColorAt(i, new T.Color(i % 3 ? "#e59538" : "#672714"));
+      }
+      debris.instanceMatrix.needsUpdate = true;
+      debris.instanceColor!.needsUpdate = true;
+      return;
     }
     const e = g.event;
     const u = e ? (g.time - e.time) / 0.64 : 2;

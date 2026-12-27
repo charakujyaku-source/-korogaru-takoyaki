@@ -1,3 +1,4 @@
+import { formatSize } from "./stats.ts";
 import { updateStats } from "./hud.ts";
 import "./style.css";
 import { Run, rules } from "./game.ts";
@@ -34,7 +35,7 @@ function screen(next: string) {
   keys.clear();
   touch = 0;
   document.body.classList.toggle("won", g.won);
-  el("small").textContent = g.won ? "BLACK HOLE" : "TAKOYAKI CITY";
+  el("small").textContent = g.won ? "BLACK HOLE" : "TAKOYAKI HIGHWAY";
   const playing = mode === "play";
   el("section").hidden = el("footer").hidden = playing;
   pause.hidden = mission.hidden = !playing;
@@ -46,15 +47,18 @@ function screen(next: string) {
         ? "ひと休み"
         : g.won
           ? "ブラックホール誕生！"
-          : "走行終了";
+          : "たこ焼き崩壊";
     el("#score").textContent =
       Math.floor(g.distance) +
       " m　" +
-      g.stats.size +
-      "倍" +
+      formatSize(g.stats.size) +
       "　" +
       g.score +
       " pt";
+    if (g.collapsed)
+      el("small").textContent = g.victorSize
+        ? "相手が" + formatSize(g.victorSize) + "に成長"
+        : "GAME OVER";
     start.textContent = mode === "pause" ? "▶　再開" : "▶　もう一度";
   }
 }
@@ -117,16 +121,24 @@ function frame(now: number) {
   while (acc >= rules.step) {
     acc -= rules.step;
     if (mode !== "play") continue;
-    const hp = g.hp,
+    const before = g.stats.size,
       event = g.event;
     g.tick(
       touch ||
         Number(keys.has("KeyD") || keys.has("ArrowRight")) -
           Number(keys.has("KeyA") || keys.has("ArrowLeft")),
     );
-    if (hp !== g.hp || event !== g.event)
-      beep(hp > g.hp ? 100 : g.won ? 58 : g.breach ? 130 : 830 - g.stage * 170);
-    if (!g.hp || g.won) {
+    if (before !== g.stats.size || event !== g.event)
+      beep(
+        before > g.stats.size
+          ? 100
+          : g.won
+            ? 58
+            : g.breach
+              ? 130
+              : 830 - g.stage * 170,
+      );
+    if (g.collapsed || g.won) {
       record = Math.max(record, g.score);
       try {
         localStorage.setItem(key, String(record));
@@ -136,8 +148,7 @@ function frame(now: number) {
   }
   if (mode === "play") {
     updateStats(g.stats, g.level.goal);
-    best.textContent =
-      "HP " + g.hp + "　" + Math.floor(g.distance) + " m　" + g.score + " pt";
+    best.textContent = Math.floor(g.distance) + " m　" + g.score + " pt";
     const text =
       "0" + (g.stage + 1) + "　" + g.level.name + "　｜　" + g.objective;
     if (mission.textContent !== text) mission.textContent = text;

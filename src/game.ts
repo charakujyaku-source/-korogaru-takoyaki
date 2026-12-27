@@ -1,21 +1,22 @@
-import { TakoyakiStats } from "./stats.ts";
-import { grade } from "./terrain.ts";
+import { displaySize, TakoyakiStats } from "./stats.ts";
 
 export const rules = {
   step: 1 / 60,
-  hp: 3,
+  collapse: 0.5,
+  rockLoss: 0.1,
+  obstacleLoss: 0.2,
   speed: 11,
   limit: 18,
   acceleration: 0.011,
-  hillFactor: 0.52,
+
   steer: 2.1,
-  shield: 1.3,
+  flash: 0.35,
   edge: 0.85,
   breachTime: 0.7,
 };
 const progression = [
   {
-    name: "商店街",
+    name: "高速道路",
     target: "flour",
     label: "小麦粉",
     gain: 0.5,
@@ -73,18 +74,23 @@ function buildStages() {
   });
 }
 export const stages = buildStages();
-export type Kind = (typeof stages)[number]["target"] | "cone";
-export type Drop = { x: number; z: number; type: Kind };
+export type Kind =
+  (typeof stages)[number]["target"] | "cone" | "rock" | "rival";
+export type Drop = { x: number; z: number; type: Kind; size?: number };
+export const highwayScale = (size: number) => Math.sqrt(size);
 export class Run {
   stats = new TakoyakiStats();
   x = 0;
   distance = 0;
-  hp = rules.hp;
+  get collapsed() {
+    return this.stats.size <= rules.collapse;
+  }
+  victorSize = 0;
   shield = 0;
   next = 18;
   drops: Drop[] = [];
   stage = 0;
-  taken = 0;
+
   total = 0;
   breach = 0;
   won = false;
@@ -102,49 +108,46 @@ export class Run {
     return Math.floor(this.distance) + this.total * 100;
   }
   get progress() {
-    return (
-      (this.stats.size - this.level.start) /
-      (this.level.goal - this.level.start)
+    return Math.min(
+      1,
+      Math.max(
+        0,
+        (this.stats.size - this.level.start) /
+          (this.level.goal - this.level.start),
+      ),
     );
   }
   get preparing() {
-    return this.stats.size < this.level.unlock;
+    return this.stage > 0 && this.stats.size < this.level.unlock;
   }
-  isHazard(type: Kind) {
-    return type === "cone" || (this.preparing && type === this.level.target);
+  compareRival(size: number) {
+    return Math.sign(displaySize(this.stats.size) - displaySize(size));
+  }
+  isHazard(type: Kind, size = 0) {
+    return (
+      type === "rock" ||
+      type === "cone" ||
+      (type === "rival" && this.compareRival(size) < 0) ||
+      (this.preparing && type === this.level.target)
+    );
   }
   get inSpace() {
     return this.level.target === "planet";
   }
   get scale() {
-    return 1 + this.progress * 0.85;
+    return this.stage
+      ? Math.min(1, this.stats.size / this.level.start) + this.progress * 0.85
+      : highwayScale(this.stats.size);
   }
   get objective() {
     if (this.breach) return "ガードレール突破！";
     if (this.ready) return "← 左右どちらかの端へ進んで突破 →";
-    if (this.preparing) {
-      const l = this.level;
-      const remaining = (l.unlock - this.stats.size) / l.previous.gain;
+    if (this.preparing)
       return (
-        l.previous.label +
-        " あと" +
-        remaining +
-        "　" +
-        l.unlock +
-        "倍まで" +
-        l.label +
-        "を避ける"
+        this.level.previous.label + "を集めて" + this.level.label + "を避ける"
       );
-    }
-    return (
-      this.level.label +
-      "を" +
-      (this.stage ? "取り込む" : "集める") +
-      "　" +
-      this.taken +
-      " / " +
-      this.level.count
-    );
+    if (!this.stage) return "小麦粉と小さなたこ焼きを吸収";
+    return this.level.label + "を取り込む";
   }
   private advance() {
     this.drops = [];
@@ -155,7 +158,7 @@ export class Run {
       return;
     }
     this.stage++;
-    this.taken = 0;
+
     this.next = this.distance + 20;
   }
   private spawn() {
@@ -178,14 +181,24 @@ export class Run {
       this.drops.push({
         x: (hazard - 1) * 0.65,
         z: this.next,
-        type: this.preparing ? this.level.target : "cone",
+        ...(this.preparing
+          ? { type: this.level.target }
+          : this.row % 2 === 0
+            ? {
+                type: "rival" as const,
+                size: [0.8, 2.2, 4.5, 1.4][(this.row / 2 - 1) % 4],
+              }
+            : {
+                type:
+                  this.row % 4 === 1 ? ("rock" as const) : ("cone" as const),
+              }),
       });
     }
     this.row++;
     this.next += this.level.gap;
   }
   tick(dir: number) {
-    if (this.won || !this.hp) return;
+    if (this.won || this.collapsed) return;
     const r = rules,
       dt = r.step;
     this.time += dt;
@@ -202,9 +215,7 @@ export class Run {
       return;
     }
     const delta =
-      dt *
-      Math.min(r.limit, r.speed + this.distance * r.acceleration) *
-      (this.stage ? 1 : 1 - r.hillFactor * grade(this.distance));
+      dt * Math.min(r.limit, r.speed + this.distance * r.acceleration);
     this.distance += delta;
     this.spin += delta / (0.81 * this.scale);
     if (this.ready) return;
@@ -216,34 +227,45 @@ export class Run {
         : (d.type === "cone" ? 0.27 : this.stage ? 0.42 : 0.31) +
           0.1 * this.progress;
       if (Math.abs(d.x - this.x) > hitRadius) continue;
-      if (this.isHazard(d.type)) {
-        if (!this.shield) {
-          this.hp--;
-          this.shield = r.shield;
+      // Resolve just one collision per row, even when radii overlap.
+      this.drops = this.drops.filter((other) => other.z !== d.z);
+      if (d.type === "rival") {
+        const rival = d.size!;
+        const result = this.compareRival(rival);
+        if (result === 0) return;
+        if (result < 0) {
+          this.victorSize = rival + this.stats.size;
+          this.stats.size = 0;
+          return;
         }
-        if (!this.hp) return;
-        continue;
+        this.stats.absorb("rival", rival);
+      } else if (
+        d.type === "rock" ||
+        d.type === "cone" ||
+        this.isHazard(d.type)
+      ) {
+        this.stats.size *=
+          1 - (d.type === "rock" ? r.rockLoss : r.obstacleLoss);
+        this.shield = r.flash;
+        return;
+      } else {
+        const prep = this.preparing;
+        this.stats.absorb(
+          d.type,
+          prep ? this.level.previous.gain : this.level.gain,
+        );
+        if (prep && !this.preparing)
+          this.drops = this.drops.filter(
+            (item) => item.type === this.level.target,
+          );
       }
       this.total++;
-
       this.event = { x: d.x, time: this.time, type: d.type };
-      if (this.preparing) {
-        this.stats.size += this.level.previous.gain;
-        // Discard leftover small items. All approaching hazards become edible immediately.
-        this.drops = this.drops.filter(
-          (item) =>
-            item.z > this.distance &&
-            (this.preparing || item.type === this.level.target),
-        );
-        return;
-      }
-      this.taken++;
-      this.stats.size = this.level.unlock + this.level.gain * this.taken;
-      if (this.taken === this.level.count) {
+      if (this.stats.size >= this.level.goal) {
         this.drops = [];
         if (this.stage) this.advance();
-        return;
       }
+      return;
     }
   }
 }

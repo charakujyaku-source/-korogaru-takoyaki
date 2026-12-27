@@ -1,10 +1,10 @@
 import { earthY } from "./earth.ts";
 import * as T from "three";
-import { city } from "./city.ts";
-import { height, grade, period } from "./terrain.ts";
+import { highway } from "./highway.ts";
+import { offset } from "./terrain.ts";
 import { mesh, texture, pickup, dumpling } from "./art.ts";
 import { worlds } from "./worlds.ts";
-import { rules, type Run } from "./game.ts";
+import { rules, highwayScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
 const context = canvas.getContext("webgl2", { alpha: true, antialias: false });
 if (!context) {
@@ -19,10 +19,9 @@ scene.fog = new T.FogExp2("#ffeed9", 0.018);
 const sun = new T.DirectionalLight("#ffe0b2", 2.5);
 sun.position.set(-7, 10, 4);
 scene.add(sun, new T.HemisphereLight("#fffcff", "#c4b1ac", 1.72));
-const street = city(),
-  next = street.clone(),
-  ball = dumpling();
-scene.add(street, next, ball);
+const updateHighway = highway(scene);
+const ball = dumpling();
+scene.add(ball);
 const shade = new T.MeshBasicMaterial({
   map: texture(128, 128, (c) => {
     const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -42,6 +41,8 @@ function shadow() {
 const contact = shadow();
 const updateWorld = worlds(scene);
 const pool = {
+  rock: [pickup("rock")],
+  rival: [dumpling()],
   cone: [pickup("cone")],
   flour: [pickup("flour")],
   house: [pickup("house")],
@@ -74,6 +75,8 @@ function badgeMaterial(danger: boolean) {
 const warning = badgeMaterial(true),
   food = badgeMaterial(false);
 const tops = {
+  rock: 1.4,
+  rival: 1.6,
   cone: 1.7,
   flour: 1.9,
   house: 3.3,
@@ -81,6 +84,33 @@ const tops = {
   mountain: 3.2,
   planet: 2.7,
 };
+const rivalLabels = new Map<string, T.SpriteMaterial>();
+function rivalBadge(size: number, result: number) {
+  const key = size + ":" + result;
+  if (!rivalLabels.has(key))
+    rivalLabels.set(
+      key,
+      new T.SpriteMaterial({
+        map: texture(192, 96, (c) => {
+          c.fillStyle =
+            result > 0 ? "#00865e" : result < 0 ? "#c12c24" : "#465878";
+          c.beginPath();
+          c.roundRect(4, 10, 184, 76, 36);
+          c.fill();
+          c.lineWidth = 5;
+          c.strokeStyle = "#fff";
+          c.stroke();
+          c.fillStyle = "#fff";
+          c.textAlign = "center";
+          c.font = "bold 48px sans-serif";
+          c.fillText(size + "倍", 96, 65);
+        }),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+  return rivalLabels.get(key)!;
+}
 let menuRendered = false;
 function resize() {
   menuRendered = false;
@@ -99,48 +129,45 @@ addEventListener("resize", resize);
 export function draw(g: Run, menu: boolean, t: number) {
   if (menu && menuRendered) return;
   menuRendered = menu;
-  const d = g.distance % period,
-    x =
+  const x =
       g.x * 4.88 +
       (g.breach ? Math.sign(g.x) * (1 - g.breach / rules.breachTime) * 2 : 0),
-    y = g.stage === 3 ? earthY(x, 0) + 0.07 : g.stage ? 0 : height(d),
-    angle = g.stage ? 0 : Math.atan(grade(d));
-  street.visible = next.visible = g.stage === 0;
+    y = g.stage === 3 ? earthY(x, 0) + 0.07 : 0;
+  updateHighway(!g.stage, g.distance);
   updateWorld(g, t, x, y);
   const scale = g.scale;
-
-  // Recycle the city outside the visible distance, keeping geometry near the origin.
-  street.position.z = d;
-  next.position.z = d < 18 ? d + period : d - period;
   const portrait = Math.max(1, 1.21 / camera.aspect);
   const back = menu
     ? Math.max(5.6, 2.2 / camera.aspect)
     : (6.8 + (scale - 1) * 4) * Math.sqrt(portrait);
   const pitch = menu ? 0.14 : 0.32;
-  const offset = menu ? 0.118 : 0.19;
-  const elevation = Math.tan(Math.atan(offset) + pitch - angle * 0.68) * back;
+  const framing = menu ? 0.118 : 0.19;
+  const elevation = Math.tan(Math.atan(framing) + pitch) * back;
   camera.position.set(
     menu ? 0 : x * Math.max(0.44, 1 - camera.aspect * 0.79),
     y + 0.8 * scale + elevation,
     back,
   );
-  camera.rotation.x = angle * 0.68 - pitch;
+  camera.rotation.x = -pitch;
   if (g.won) {
     camera.position.set(0, 0, Math.max(9, 8.6 / camera.aspect));
     camera.rotation.x = 0;
   }
   ball.scale.setScalar(scale);
   contact.scale.setScalar(scale);
-  contact.visible = !g.inSpace;
-  ball.position.set(x, y + (0.8 * scale) / Math.cos(angle), 0);
+  contact.visible = !g.inSpace && !g.collapsed;
+  ball.position.set(x, y + 0.8 * scale, 0);
   ball.rotation.set(menu ? -0.14 : -g.spin, menu ? 0.13 : 0, -x * 0.6);
-  ball.visible = !g.won && (!g.shield || Math.floor(t * 9) % 2 === 0);
+  ball.visible =
+    !g.won && !g.collapsed && (!g.shield || Math.floor(t * 9) % 2 === 0);
 
   contact.position.set(x + 0.07, y + 0.035, 0);
-  contact.rotation.x = angle;
+
   const count = {
     flour: 0,
     cone: 0,
+    rock: 0,
+    rival: 0,
     house: 0,
     tower: 0,
     mountain: 0,
@@ -152,20 +179,16 @@ export function draw(g: Run, menu: boolean, t: number) {
     if (!arr[j]) arr.push(arr[0].clone());
     const obj = arr[j];
     if (!obj.parent) scene.add(obj);
-    const hazard = g.isHazard(drop.type);
+    const hazard = g.isHazard(drop.type, drop.size);
     const distance = drop.z - g.distance;
     obj.visible = g.stage !== 3 || distance < 39;
     obj.position.set(
-      drop.x * 4.88,
-      g.stage === 3
-        ? earthY(drop.x * 4.88, distance) + 0.07
-        : g.stage
-          ? 0
-          : height(drop.z),
+      drop.x * 4.88 + (g.stage ? 0 : offset(g.distance, distance)),
+      g.stage === 3 ? earthY(drop.x * 4.88, distance) + 0.07 : 0,
       g.distance - drop.z,
     );
     obj.rotation.set(
-      drop.type === "cone" ? Math.atan(grade(drop.z)) : 0,
+      0,
       drop.type === "flour"
         ? 0.22 * Math.sin(g.time * 3)
         : drop.type === "planet"
@@ -180,39 +203,53 @@ export function draw(g: Run, menu: boolean, t: number) {
       Math.abs(drop.x - g.x) < (g.preparing ? 0.32 : 0.42 + 0.1 * g.progress)
         ? Math.max(0, 1 - (drop.z - g.distance) / 4)
         : 0;
-    const factor = g.preparing && !hazard ? 0.68 : 1;
+    const rival = drop.type === "rival";
+    const factor = rival
+      ? highwayScale(drop.size!)
+      : g.preparing && !hazard
+        ? 0.68
+        : 1;
+    if (rival) obj.position.y = 0.8 * factor;
     obj.scale.setScalar(factor * (1 - 0.72 * pull));
     if (!badges[i]) {
       badges[i] = new T.Sprite();
       scene.add(badges[i]);
     }
     const badge = badges[i];
-    badge.visible = !!g.stage && obj.visible && pull === 0 && distance < 38;
-    badge.material = hazard ? warning : food;
+    badge.visible =
+      (!!g.stage || rival || drop.type === "rock") &&
+      obj.visible &&
+      pull === 0 &&
+      distance < 38;
+    badge.material = rival
+      ? rivalBadge(drop.size!, g.compareRival(drop.size!))
+      : hazard
+        ? warning
+        : food;
     badge.position.copy(obj.position);
     badge.position.y += hazard
       ? tops[drop.type] * 0.58
       : tops[drop.type] * factor + 0.67;
-    if (hazard) badge.position.z += 1.65;
+    if (rival) badge.position.y = 0.8 * factor + 0.63;
+    else if (drop.type === "rock") badge.position.y = 2;
+    else if (hazard) badge.position.z += 1.65;
     badge.scale.setScalar(Math.max(1.18, distance * 0.062));
+    if (rival) badge.scale.x *= 2;
     obj.rotation.z = pull * 1.4;
     obj.position.x = T.MathUtils.lerp(obj.position.x, x, pull);
     obj.position.y += pull * 0.72;
     const s = (shadows[i] ??= shadow());
     s.visible = !g.inSpace && obj.visible;
     s.position.copy(obj.position);
-    s.position.y += 0.04;
-    s.rotation.x =
-      g.stage === 3
-        ? -Math.asin(Math.min(1, distance / 88))
-        : g.stage
-          ? 0
-          : Math.atan(grade(drop.z));
-    s.scale.setScalar(g.stage ? 1.65 : 0.75);
+    s.position.y = (g.stage === 3 ? obj.position.y : 0) + 0.04;
+    s.rotation.x = g.stage === 3 ? -Math.asin(Math.min(1, distance / 88)) : 0;
+    s.scale.setScalar(rival ? factor : g.stage ? 1.65 : 0.75);
   });
   for (const type of [
     "flour",
     "cone",
+    "rock",
+    "rival",
     "house",
     "tower",
     "mountain",

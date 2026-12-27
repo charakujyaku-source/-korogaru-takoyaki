@@ -139,7 +139,25 @@ export function dumpling() {
 }
 export function pickup(type: string) {
   const group = new T.Group();
-  if (type === "cone") {
+  if (type === "rock") {
+    const stone = mesh(
+      group,
+      new T.DodecahedronGeometry(0.78, 0),
+      mat("#65687a"),
+      0,
+      0.55,
+    );
+    stone.scale.set(1.13, 0.9, 1);
+    stone.rotation.set(0.29, 0.5, 0.3);
+    mesh(
+      group,
+      new T.IcosahedronGeometry(0.36),
+      mat("#9495a2"),
+      0.58,
+      0.24,
+      0.45,
+    );
+  } else if (type === "cone") {
     const red = mat("#ff3c0e"),
       white = mat("#fffce9");
     mesh(group, new T.BoxGeometry(1.06, 0.14, 1.06), red, 0, 0.07);

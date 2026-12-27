@@ -1,19 +1,61 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Run, rules, stages } from "../src/game.ts";
+import { Run, rules, stages, type Kind } from "../src/game.ts";
 test("steering and distance", () => {
   const g = new Run();
   for (let i = 0; i < 60; i++) g.tick(1);
   assert.equal(g.x, 0.85);
   assert.ok(g.distance > rules.speed);
 });
-test("cone damage respects invulnerability", () => {
+function hit(g: Run, type: Kind, size?: number) {
+  g.drops = [{ x: g.x, z: g.distance, type, size }];
+  g.tick(0);
+}
+test("rocks remove ten percent, damage persists and collapse stops motion", () => {
   const g = new Run();
-  for (let i = 0; i < 2; i++) {
-    g.drops = [{ x: 0, z: g.distance, type: "cone" }];
-    g.tick(0);
-    assert.equal(g.hp, 2);
-  }
+  hit(g, "rock");
+  assert.equal(g.stats.size, 0.9);
+  hit(g, "flour");
+  assert.equal(g.stats.size, 1.4);
+  hit(g, "cone");
+  assert.ok(Math.abs(g.stats.size - 1.12) < 1e-8);
+  for (let i = 0; i < 10; i++) hit(g, "rock");
+  assert.ok(g.collapsed);
+  const distance = g.distance;
+  hit(g, "flour");
+  assert.equal(g.distance, distance);
+  const boundary = new Run();
+  boundary.stats.size = 0.625;
+  hit(boundary, "cone");
+  assert.equal(boundary.stats.size, rules.collapse);
+  assert.ok(boundary.collapsed);
+});
+test("rival winner takes the entire losing size, ties are neutral", () => {
+  const g = new Run();
+  assert.equal(g.compareRival(1.00000001), 0);
+  hit(g, "rival", 1);
+  assert.equal(g.stats.size, 1);
+  hit(g, "rival", 0.8);
+  assert.equal(g.stats.size, 1.8);
+  hit(g, "rival", 2.2);
+  assert.ok(g.collapsed);
+  assert.equal(g.victorSize, 4);
+  assert.equal(g.stats.size, 0);
+});
+test("composition tracks size-weighted absorption and retains proportions after losses", () => {
+  const g = new Run(),
+    f = g.stats.fractions;
+  assert.equal(f.flour, 0.9);
+  assert.equal(f.sauce, 0.1);
+  hit(g, "flour");
+  assert.ok(Math.abs(f.flour - 1.4 / 1.5) < 1e-8);
+  const mix = { ...f };
+  hit(g, "rock");
+  assert.deepEqual(f, mix);
+  hit(g, "rival", 1);
+  assert.ok(Math.abs(f.sauce - (0.09 + 0.1) / 2.35) < 1e-8);
+  g.stats.absorb("mountain", 100);
+  assert.ok(Math.abs(Object.values(f).reduce((a, b) => a + b) - 1) < 1e-8);
 });
 test("guardrail requires size and steering, then houses, towers, mountains and planets lead to victory", () => {
   const g = new Run();
@@ -30,7 +72,6 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
       g.x = 0;
       g.drops = [{ x: 0, z: g.distance, type: level.previous.target }];
       g.tick(0);
-      assert.equal(g.taken, 0);
     }
     assert.equal(g.stats.size, level.unlock);
     assert.ok(!g.isHazard(level.target));
@@ -59,49 +100,26 @@ test("generated courses can be completed by steering toward targets", () => {
     for (let i = 0; i < 9000 && !g.won; i++) {
       const target = g.ready
         ? 1
-        : (g.drops.find((d) => !g.isHazard(d.type))?.x ?? 0);
+        : (g.drops.find((d) => !g.isHazard(d.type, d.size))?.x ?? 0);
       g.tick(Math.sign(target - g.x));
     }
     assert.equal(g.won, true);
   }
 });
-import { height, grade, period } from "../src/terrain.ts";
-test("continuous hills across the city boundary", () => {
-  for (let d = 0; d < period; d++) {
-    assert.ok(Math.abs(height(d) - height(d + period)) < 1e-9);
+import { offset, turn } from "../src/terrain.ts";
+test("curves share a continuous centerline and include both directions", () => {
+  let left = false,
+    right = false;
+  for (let d = 0; d < 300; d++) {
+    assert.equal(offset(d, 0), 0);
     assert.ok(
-      Math.abs(grade(d) - (height(d + 0.01) - height(d - 0.01)) / 0.02) < 1e-6,
+      Math.abs(turn(d, 18) - (offset(d, 18.001) - offset(d, 17.999)) / 0.002) <
+        1e-6,
     );
+    if (offset(d, 26) < -3) left = true;
+    if (offset(d, 26) > 3) right = true;
   }
-  assert.ok(grade(0) < 0 && grade(48) > 0);
-});
-test("hills affect forward speed in both directions", () => {
-  const speedAt = (d: number) => {
-    const g = new Run();
-    g.distance = d;
-    g.next = d + 20;
-    g.tick(0);
-    return (g.distance - d) / rules.step;
-  };
-  assert.ok(speedAt(0) > rules.speed);
-  assert.ok(speedAt(48) < rules.speed);
-});
-
-import { moistureBar } from "../src/stats.ts";
-test("moisture is bounded and grows outward from zero", () => {
-  const { stats } = new Run();
-  assert.equal(stats.moisture, 0);
-  for (const [input, expected, left, width] of [
-    [-150, -100, 0, 50],
-    [-50, -50, 25, 25],
-    [0, 0, 50, 0],
-    [50, 50, 50, 25],
-    [150, 100, 50, 50],
-  ]) {
-    stats.moisture = input;
-    assert.equal(stats.moisture, expected);
-    assert.deepEqual(moistureBar(stats.moisture), { left, width });
-  }
+  assert.ok(left && right);
 });
 test("each run starts with fresh takoyaki stats", () => {
   const { stats } = new Run();
@@ -123,9 +141,8 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     g.x = danger.x;
     g.distance = danger.z;
     g.tick(0);
-    assert.equal(g.hp, 2);
-    assert.equal(g.stats.size, g.level.start);
-    for (let i = 0; i < g.level.prep; i++) {
+    assert.equal(g.stats.size, g.level.start * 0.8);
+    for (let i = 0; i < 20 && g.preparing; i++) {
       const next = g.drops[0];
       g.distance = next.z;
       g.x = next.x;
@@ -139,7 +156,6 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     g.distance = next.z;
     g.x = next.x;
     g.tick(0);
-    assert.equal(g.taken, 1);
-    assert.equal(g.hp, 2);
+    assert.ok(g.stats.size >= g.level.unlock + g.level.gain);
   }
 });

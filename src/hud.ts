@@ -1,4 +1,10 @@
-import { gaugeScale, moistureBar, type TakoyakiStats } from "./stats.ts";
+import {
+  gaugeScale,
+  ingredients,
+  formatSize,
+  type Ingredient,
+  type TakoyakiStats,
+} from "./stats.ts";
 
 const panel = document.querySelector<HTMLElement>("#stats")!;
 function gauge(selector: string) {
@@ -14,15 +20,43 @@ function gauge(selector: string) {
   };
 }
 const size = gauge(".size");
-const moisture = gauge(".moisture");
+const mix = panel.querySelector<HTMLElement>(".mix")!;
+const legend = panel.querySelector<HTMLElement>(".legend")!;
+let lastMix = "";
+function composition(stats: TakoyakiStats) {
+  const values = stats.fractions;
+  const signature = JSON.stringify(values);
+  if (signature === lastMix) return;
+  lastMix = signature;
+  const keys = (Object.keys(ingredients) as Ingredient[]).filter(
+    (key) => values[key] > 0,
+  );
+  mix.replaceChildren();
+  legend.replaceChildren();
+  const labels = [];
+  for (const key of keys) {
+    const [name, color] = ingredients[key];
+    const part = document.createElement("i");
+    part.style.background = color;
+    part.style.flex = String(values[key]);
+    mix.append(part);
+    const percent = values[key] * 100;
+    const label =
+      name + " " + (percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))) + "%";
+    labels.push(label);
+    const entry = document.createElement("div");
+    entry.style.setProperty("--swatch", color);
+    entry.textContent = label;
+    legend.append(entry);
+  }
+  mix.setAttribute("aria-label", labels.join("、"));
+}
 const octopus = gauge(".octopus");
 const status = panel.querySelector(".status")!;
 
 export function updateStats(stats: TakoyakiStats, goal: number) {
-  size(String(stats.size) + "倍", (100 * stats.size) / goal);
-  const water = stats.moisture;
-  const bar = moistureBar(water);
-  moisture((water > 0 ? "+" : "") + water, bar.width, bar.left);
+  size(formatSize(stats.size), (100 * stats.size) / goal);
+  composition(stats);
   octopus(String(stats.octopus), (100 * stats.octopus) / gaugeScale.octopus);
   if (status.textContent !== stats.status) status.textContent = stats.status;
 }
