@@ -20,6 +20,29 @@
     <button id="start">▶　スタート</button>
     <p>← → で移動　★を4つ集めて Space で加速</p>
   </footer>
+  <aside id="stats" aria-label="たこ焼きの情報" hidden>
+    <div class="size">
+      サイズ
+      <div class="track"><i></i></div>
+      <b></b>
+    </div>
+    <div class="moisture">
+      水分
+      <div class="track"><i></i></div>
+      <b></b>
+    </div>
+    <div class="scale" aria-hidden="true">
+      <div>−100</div>
+      <div>0</div>
+      <div>+100</div>
+    </div>
+    <div class="octopus">
+      タコ数
+      <div class="track"><i></i></div>
+      <b></b>
+    </div>
+    <div class="condition">状態: <b class="status"></b></div>
+  </aside>
   <button id="power" hidden></button>
   <script type="module" src="/src/main.ts"></script>
 </html>

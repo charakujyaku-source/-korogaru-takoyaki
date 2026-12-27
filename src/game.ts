@@ -1,3 +1,4 @@
+import { TakoyakiStats } from "./stats.ts";
 import { grade } from "./terrain.ts";
 export const rules = {
   step: 1 / 60,
@@ -16,6 +17,7 @@ export const rules = {
 };
 export type Drop = { x: number; z: number; type: "star" | "cone" | "heart" };
 export class Run {
+  stats = new TakoyakiStats();
   x = 0;
   distance = 0;
   hp = rules.hp;

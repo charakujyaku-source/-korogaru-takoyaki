@@ -156,3 +156,110 @@ p {
 body {
   background: linear-gradient(#68beef, #ffefcf 49%, #c5a69d);
 }
+
+#stats {
+  position: absolute;
+  left: max(2vw, env(safe-area-inset-left));
+  bottom: max(3vh, env(safe-area-inset-bottom));
+  font-size: clamp(13px, 1.75vh, 17px);
+  width: 17em;
+  padding: 0.75em 1em;
+  background: #172441ed;
+  color: #fff8df;
+  border: 2px solid #fff3ce;
+  border-radius: 1.1em;
+  box-shadow: 0 4px 0 #151d38a6;
+  pointer-events: none;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+#stats > div:not(.condition, .scale) {
+  display: grid;
+  grid-template-columns: 3.7em 1fr 3.6em;
+  align-items: center;
+  line-height: 1.8;
+}
+#stats b {
+  text-align: right;
+  font-weight: 800;
+}
+.track {
+  background: #465572;
+  position: relative;
+  height: 0.68em;
+  border-radius: 1em;
+  box-shadow: inset 0 1px 3px #07112680;
+}
+.track i {
+  position: absolute;
+  height: 100%;
+  border-radius: inherit;
+  background: #ffbf39;
+}
+.moisture i {
+  background: #58d5ff;
+}
+.moisture .track::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #fff;
+  width: 3px;
+  height: 150%;
+  border-radius: 2px;
+}
+#stats .scale {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  margin: -0.15em 3.6em 0.1em 3.7em;
+  color: #b8d7ed;
+}
+.scale div {
+  font-size: 0.73em;
+  line-height: 1.05;
+}
+.scale div:nth-child(2) {
+  text-align: center;
+}
+.scale div:last-child {
+  text-align: right;
+}
+.octopus i {
+  background: #ff786b;
+}
+.condition {
+  border-top: 1px solid #ffffff40;
+  margin-top: 0.4em;
+  padding-top: 0.45em;
+}
+.status {
+  color: #ffdc80;
+}
+@media (max-width: 860px), (max-height: 520px) {
+  #stats {
+    font-size: 11px;
+    padding: 0.5em 0.7em;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #stats > div:not(.condition, .scale) {
+    line-height: 1.55;
+  }
+  #power {
+    left: auto;
+    right: 3%;
+    transform: none;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 340px) {
+  #stats {
+    font-size: 10px;
+  }
+  #power {
+    padding: 9px 6px;
+    font-size: 12px;
+  }
+}

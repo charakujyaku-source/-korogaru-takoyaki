@@ -53,3 +53,26 @@ test("hills affect forward speed in both directions", () => {
   assert.ok(speedAt(0) > rules.speed);
   assert.ok(speedAt(48) < rules.speed);
 });
+
+import { moistureBar } from "../src/stats.ts";
+test("moisture is bounded and grows outward from zero", () => {
+  const { stats } = new Run();
+  assert.equal(stats.moisture, 0);
+  for (const [input, expected, left, width] of [
+    [-150, -100, 0, 50],
+    [-50, -50, 25, 25],
+    [0, 0, 50, 0],
+    [50, 50, 50, 25],
+    [150, 100, 50, 50],
+  ]) {
+    stats.moisture = input;
+    assert.equal(stats.moisture, expected);
+    assert.deepEqual(moistureBar(stats.moisture), { left, width });
+  }
+});
+test("each run starts with fresh takoyaki stats", () => {
+  const { stats } = new Run();
+  assert.equal(stats.size, 1);
+  assert.equal(stats.octopus, 0);
+  assert.equal(stats.status, "純粋なたこ焼き");
+});

@@ -1,3 +1,4 @@
+import { updateStats } from "./hud.ts";
 import "./style.css";
 import { Run, rules } from "./game.ts";
 import { draw } from "./draw.ts";
@@ -35,6 +36,7 @@ function screen(next: string) {
   const playing = mode === "play";
   el("section").hidden = el("footer").hidden = playing;
   pause.hidden = power.hidden = !playing;
+  el("#stats").hidden = !playing;
   best.textContent = "★ BEST  " + record + " pt";
   if (mode === "pause" || mode === "end") {
     el("h1").textContent = mode === "pause" ? "ひと休み" : "走行終了";
@@ -120,6 +122,7 @@ function frame(now: number) {
     }
   }
   if (mode === "play") {
+    updateStats(g.stats);
     best.textContent =
       "♥".repeat(g.hp) +
       "　" +
