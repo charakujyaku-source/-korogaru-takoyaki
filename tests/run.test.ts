@@ -5,7 +5,7 @@ test("steering and distance", () => {
   const g = new Run();
   for (let i = 0; i < 60; i++) g.tick(1);
   assert.equal(g.x, 0.85);
-  assert.equal(Math.floor(g.distance), rules.speed);
+  assert.ok(g.distance > rules.speed);
 });
 test("collision, immunity and recovery", () => {
   const g = new Run();
@@ -31,4 +31,25 @@ test("stars charge boost and boost expires", () => {
   assert.equal(g.hp, 3);
   for (let i = 0; i < rules.duration / rules.step; i++) g.tick(0);
   assert.equal(g.boost, 0);
+});
+import { height, grade, period } from "../src/terrain.ts";
+test("continuous hills across the city boundary", () => {
+  for (let d = 0; d < period; d++) {
+    assert.ok(Math.abs(height(d) - height(d + period)) < 1e-9);
+    assert.ok(
+      Math.abs(grade(d) - (height(d + 0.01) - height(d - 0.01)) / 0.02) < 1e-6,
+    );
+  }
+  assert.ok(grade(0) < 0 && grade(48) > 0);
+});
+test("hills affect forward speed in both directions", () => {
+  const speedAt = (d: number) => {
+    const g = new Run();
+    g.distance = d;
+    g.next = d + 20;
+    g.tick(0);
+    return (g.distance - d) / rules.step;
+  };
+  assert.ok(speedAt(0) > rules.speed);
+  assert.ok(speedAt(48) < rules.speed);
 });

@@ -1,9 +1,11 @@
+import { grade } from "./terrain.ts";
 export const rules = {
   step: 1 / 60,
   hp: 3,
   speed: 11,
   limit: 24,
   acceleration: 0.011,
+  hillFactor: 0.52,
   steer: 2.1,
   gap: 14,
   radius: 0.29,
@@ -41,6 +43,7 @@ export class Run {
     this.distance +=
       dt *
       Math.min(r.limit, r.speed + this.distance * r.acceleration) *
+      (1 - r.hillFactor * grade(this.distance)) *
       (this.boost ? 2 : 1);
     while (this.next < this.distance + 90) {
       const lane = Math.floor(Math.random() * 3);

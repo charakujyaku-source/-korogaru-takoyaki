@@ -153,3 +153,6 @@ p {
     font-size: 12vh;
   }
 }
+body {
+  background: linear-gradient(#68beef, #ffefcf 49%, #c5a69d);
+}

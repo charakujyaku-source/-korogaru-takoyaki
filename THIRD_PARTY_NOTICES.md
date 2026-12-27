@@ -1,7 +1,10 @@
-# 開発用依存関係
+# Third-party notices
 
-ゲームの絵は Canvas で描画し、効果音は Web Audio で合成します。外部素材は同梱しません。
+[Three.js](https://github.com/mrdoob/three.js) 0.180.0 を 3D 描画に使用。配布時は [MIT 許諾文](public/three-LICENSE.txt) を同梱する。モデルとテクスチャは実行時に生成し、効果音は Web Audio で合成する。
 
+## 開発用依存関係
+
+- @dimforge/rapier3d-compat 0.12.0 Apache-2.0
 - @esbuild/aix-ppc64 0.28.2 MIT
 - @esbuild/android-arm 0.28.2 MIT
 - @esbuild/android-arm64 0.28.2 MIT
@@ -54,10 +57,17 @@
 - @rollup/rollup-win32-ia32-msvc 4.71.1 MIT
 - @rollup/rollup-win32-x64-gnu 4.71.1 MIT
 - @rollup/rollup-win32-x64-msvc 4.71.1 MIT
+- @tweenjs/tween.js 23.1.3 MIT
 - @types/estree 1.0.11 MIT
+- @types/stats.js 0.17.4 MIT
+- @types/three 0.180.0 MIT
+- @types/webxr 0.5.24 MIT
+- @webgpu/types 0.1.74 BSD-3-Clause
 - esbuild 0.28.2 MIT
 - fdir 6.5.0 MIT
+- fflate 0.8.4 MIT
 - fsevents 2.3.3 MIT
+- meshoptimizer 0.22.0 MIT
 - nanoid 3.3.20 MIT
 - picocolors 1.1.1 ISC
 - picomatch 4.0.7 MIT
