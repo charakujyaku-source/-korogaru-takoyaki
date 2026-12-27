@@ -1,1 +1,1 @@
-export default { base: "/korogaru-takoyaki/" };
+export default { base: "/-korogaru-takoyaki/" };

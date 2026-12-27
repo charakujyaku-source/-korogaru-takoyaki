@@ -9,13 +9,13 @@
 
 ## 開発
 
-Node.js 24 と npm を使用。プロジェクト直下で npm ci、npm run dev の順に実行し、表示された /korogaru-takoyaki/ を開きます。
+Node.js 24 と npm を使用。プロジェクト直下で npm ci、npm run dev の順に実行し、表示された /-korogaru-takoyaki/ を開きます。
 npm run typecheck で型検査、npm run test で Node.js のテストを実行。npm run build で dist を作成し、npm run preview で本番用の出力を確認できます。
 
 ## 公開
 
-GitHub に Public の korogaru-takoyaki を作成し、既定ブランチを main にします。Settings → Pages → Build and deployment → Source で GitHub Actions を選びます。
+GitHub に Public の -korogaru-takoyaki を作成し、既定ブランチを main にします。Settings → Pages → Build and deployment → Source で GitHub Actions を選びます。
 main に push すると .github/workflows/deploy.yml が型検査、テスト、ビルド後に dist を公開します。初回設定後の再実行は Actions → Pages → Run workflow から行えます。
-公開先は https://<owner>.github.io/korogaru-takoyaki/ です。
+公開先は https://charakujyaku-source.github.io/-korogaru-takoyaki/ です。
 
 プロジェクトのライセンスは未決定です。
