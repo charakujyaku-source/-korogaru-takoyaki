@@ -236,6 +236,40 @@ export function pickup(type: string) {
     );
     mesh(group, new T.BoxGeometry(1.3, 0.52, 1.4), mat("#788fac"), 0, 4.83);
     mesh(group, new T.CylinderGeometry(0.04, 0.07, 1), mat("#ff8143"), 0, 5.56);
+  } else if (type === "mountain") {
+    const rock = mat("#846047"),
+      snow = mat("#f9ffff"),
+      forest = mat("#269062");
+    for (const [x, z, r, h] of [
+      [-0.69, 0.24, 0.77, 1.7],
+      [0.76, 0.41, 0.71, 1.53],
+      [0, -0.22, 1.21, 3.2],
+    ]) {
+      mesh(
+        group,
+        new T.CylinderGeometry(r * 0.7, r, h * 0.3, 9),
+        forest,
+        x,
+        h * 0.15,
+        z,
+      );
+      mesh(
+        group,
+        new T.CylinderGeometry(r * 0.33, r * 0.7, h * 0.37, 9),
+        rock,
+        x,
+        h * 0.485,
+        z,
+      );
+      mesh(
+        group,
+        new T.ConeGeometry(r * 0.33, h * 0.33, 9),
+        snow,
+        x,
+        h * 0.835,
+        z,
+      );
+    }
   } else if (type === "planet") {
     const map = texture(512, 256, (c) => {
       for (let j = 0; j < 256; j++) {

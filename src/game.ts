@@ -13,44 +13,66 @@ export const rules = {
   edge: 0.85,
   breachTime: 0.7,
 };
-export const stages = [
+const progression = [
   {
     name: "商店街",
     target: "flour",
     label: "小麦粉",
-    start: 1,
     gain: 0.5,
-    count: 4,
+    count: 8,
     gap: 14,
+    prep: 0,
   },
   {
     name: "住宅街",
     target: "house",
     label: "家",
-    start: 3,
     gain: 3,
-    count: 5,
+    count: 8,
     gap: 17,
+    prep: 4,
   },
   {
     name: "大都市",
     target: "tower",
     label: "ビル",
-    start: 18,
     gain: 18,
-    count: 5,
+    count: 8,
     gap: 20,
+    prep: 4,
+  },
+  {
+    name: "地球上",
+    target: "mountain",
+    label: "山",
+    gain: 100,
+    count: 9,
+    gap: 21,
+    prep: 4,
   },
   {
     name: "宇宙",
     target: "planet",
     label: "惑星",
-    start: 108,
-    gain: 108,
-    count: 6,
+    gain: 1000,
+    count: 10,
     gap: 22,
+    prep: 4,
   },
 ] as const;
+
+// Each stage starts at the previous goal. Keep all thresholds derived from the item gains.
+function buildStages() {
+  let goal = 1;
+  return progression.map((level, i) => {
+    const start = goal;
+    const previous = progression[Math.max(0, i - 1)];
+    const unlock = start + previous.gain * level.prep;
+    goal = unlock + level.gain * level.count;
+    return { ...level, start, previous, unlock, goal };
+  });
+}
+export const stages = buildStages();
 export type Kind = (typeof stages)[number]["target"] | "cone";
 export type Drop = { x: number; z: number; type: Kind };
 export class Run {
@@ -80,7 +102,19 @@ export class Run {
     return Math.floor(this.distance) + this.total * 100;
   }
   get progress() {
-    return this.taken / this.level.count;
+    return (
+      (this.stats.size - this.level.start) /
+      (this.level.goal - this.level.start)
+    );
+  }
+  get preparing() {
+    return this.stats.size < this.level.unlock;
+  }
+  isHazard(type: Kind) {
+    return type === "cone" || (this.preparing && type === this.level.target);
+  }
+  get inSpace() {
+    return this.level.target === "planet";
   }
   get scale() {
     return 1 + this.progress * 0.85;
@@ -88,6 +122,20 @@ export class Run {
   get objective() {
     if (this.breach) return "ガードレール突破！";
     if (this.ready) return "← 左右どちらかの端へ進んで突破 →";
+    if (this.preparing) {
+      const l = this.level;
+      const remaining = (l.unlock - this.stats.size) / l.previous.gain;
+      return (
+        l.previous.label +
+        " あと" +
+        remaining +
+        "　" +
+        l.unlock +
+        "倍まで" +
+        l.label +
+        "を避ける"
+      );
+    }
     return (
       this.level.label +
       "を" +
@@ -123,11 +171,15 @@ export class Run {
     this.drops.push({
       x: (lane - 1) * 0.65,
       z: this.next,
-      type: this.level.target,
+      type: this.preparing ? this.level.previous.target : this.level.target,
     });
-    if (!this.stage && this.row > 0) {
+    if (this.preparing || (!this.stage && this.row > 0)) {
       const hazard = (lane + 1 + Math.floor(Math.random() * 2)) % 3;
-      this.drops.push({ x: (hazard - 1) * 0.65, z: this.next, type: "cone" });
+      this.drops.push({
+        x: (hazard - 1) * 0.65,
+        z: this.next,
+        type: this.preparing ? this.level.target : "cone",
+      });
     }
     this.row++;
     this.next += this.level.gap;
@@ -159,11 +211,12 @@ export class Run {
     while (this.next < this.distance + 90) this.spawn();
     while (this.drops.length && this.drops[0].z <= this.distance) {
       const d = this.drops.shift()!;
-      const hitRadius =
-        (d.type === "cone" ? 0.27 : this.stage ? 0.42 : 0.31) +
-        0.1 * this.progress;
+      const hitRadius = this.preparing
+        ? 0.32
+        : (d.type === "cone" ? 0.27 : this.stage ? 0.42 : 0.31) +
+          0.1 * this.progress;
       if (Math.abs(d.x - this.x) > hitRadius) continue;
-      if (d.type === "cone") {
+      if (this.isHazard(d.type)) {
         if (!this.shield) {
           this.hp--;
           this.shield = r.shield;
@@ -172,9 +225,20 @@ export class Run {
         continue;
       }
       this.total++;
-      this.taken++;
+
       this.event = { x: d.x, time: this.time, type: d.type };
-      this.stats.size = this.level.start + this.level.gain * this.taken;
+      if (this.preparing) {
+        this.stats.size += this.level.previous.gain;
+        // Discard leftover small items. All approaching hazards become edible immediately.
+        this.drops = this.drops.filter(
+          (item) =>
+            item.z > this.distance &&
+            (this.preparing || item.type === this.level.target),
+        );
+        return;
+      }
+      this.taken++;
+      this.stats.size = this.level.unlock + this.level.gain * this.taken;
       if (this.taken === this.level.count) {
         this.drops = [];
         if (this.stage) this.advance();

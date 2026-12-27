@@ -1,3 +1,4 @@
+import { earth } from "./earth.ts";
 import * as T from "three";
 import { mat, mesh, texture } from "./art.ts";
 import { height, grade } from "./terrain.ts";
@@ -71,6 +72,7 @@ function district(high: boolean) {
 }
 
 export function worlds(scene: T.Scene) {
+  const updateEarth = earth(scene);
   const suburb = district(false),
     metro = district(true);
   const cosmos = new T.Group(),
@@ -161,13 +163,17 @@ export function worlds(scene: T.Scene) {
   let previous = -1;
   return (g: Run, t: number, x: number, y: number) => {
     const level = g.stage,
-      space = level === 3;
+      space = g.inSpace;
+    updateEarth(level === 3, g.distance);
     if (previous !== level) {
       previous = level;
       document.body.dataset.world = String(level);
       scene.fog = space
         ? null
-        : new T.FogExp2(["#ffeed9", "#fff6cc", "#dd96ad"][level], 0.018);
+        : new T.FogExp2(
+            ["#ffeed9", "#fff6cc", "#dd96ad", "#b6e8ff"][level],
+            0.018,
+          );
     }
     suburb.visible = level === 1;
     metro.visible = level === 2;

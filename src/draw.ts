@@ -1,3 +1,4 @@
+import { earthY } from "./earth.ts";
 import * as T from "three";
 import { city } from "./city.ts";
 import { height, grade, period } from "./terrain.ts";
@@ -45,9 +46,41 @@ const pool = {
   flour: [pickup("flour")],
   house: [pickup("house")],
   tower: [pickup("tower")],
+  mountain: [pickup("mountain")],
   planet: [pickup("planet")],
 };
 const shadows: T.Mesh[] = [];
+const badges: T.Sprite[] = [];
+function badgeMaterial(danger: boolean) {
+  return new T.SpriteMaterial({
+    map: texture(96, 96, (c) => {
+      c.fillStyle = danger ? "#e93427" : "#00855c";
+      c.beginPath();
+      c.arc(48, 48, 42, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = "#fff";
+      c.lineWidth = 6;
+      c.stroke();
+      c.fillStyle = "white";
+      c.textAlign = "center";
+      c.font = "bold 76px sans-serif";
+      c.fillText(danger ? "!" : "+", 48, 74);
+    }),
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+}
+const warning = badgeMaterial(true),
+  food = badgeMaterial(false);
+const tops = {
+  cone: 1.7,
+  flour: 1.9,
+  house: 3.3,
+  tower: 5.6,
+  mountain: 3.2,
+  planet: 2.7,
+};
 let menuRendered = false;
 function resize() {
   menuRendered = false;
@@ -70,7 +103,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     x =
       g.x * 4.88 +
       (g.breach ? Math.sign(g.x) * (1 - g.breach / rules.breachTime) * 2 : 0),
-    y = g.stage ? 0 : height(d),
+    y = g.stage === 3 ? earthY(x, 0) + 0.07 : g.stage ? 0 : height(d),
     angle = g.stage ? 0 : Math.atan(grade(d));
   street.visible = next.visible = g.stage === 0;
   updateWorld(g, t, x, y);
@@ -98,24 +131,37 @@ export function draw(g: Run, menu: boolean, t: number) {
   }
   ball.scale.setScalar(scale);
   contact.scale.setScalar(scale);
-  contact.visible = g.stage !== 3;
+  contact.visible = !g.inSpace;
   ball.position.set(x, y + (0.8 * scale) / Math.cos(angle), 0);
   ball.rotation.set(menu ? -0.14 : -g.spin, menu ? 0.13 : 0, -x * 0.6);
   ball.visible = !g.won && (!g.shield || Math.floor(t * 9) % 2 === 0);
 
   contact.position.set(x + 0.07, y + 0.035, 0);
   contact.rotation.x = angle;
-  const count = { flour: 0, cone: 0, house: 0, tower: 0, planet: 0 };
+  const count = {
+    flour: 0,
+    cone: 0,
+    house: 0,
+    tower: 0,
+    mountain: 0,
+    planet: 0,
+  };
   g.drops.forEach((drop, i) => {
     const arr = pool[drop.type],
       j = count[drop.type]++;
     if (!arr[j]) arr.push(arr[0].clone());
     const obj = arr[j];
     if (!obj.parent) scene.add(obj);
-    obj.visible = true;
+    const hazard = g.isHazard(drop.type);
+    const distance = drop.z - g.distance;
+    obj.visible = g.stage !== 3 || distance < 39;
     obj.position.set(
       drop.x * 4.88,
-      g.stage ? 0 : height(drop.z),
+      g.stage === 3
+        ? earthY(drop.x * 4.88, distance) + 0.07
+        : g.stage
+          ? 0
+          : height(drop.z),
       g.distance - drop.z,
     );
     obj.rotation.set(
@@ -129,23 +175,53 @@ export function draw(g: Run, menu: boolean, t: number) {
     );
     // Shrink and tip the target into the rolling ball at close range.
     const pull =
-      g.stage && Math.abs(drop.x - g.x) < 0.42 + 0.1 * g.progress
+      g.stage &&
+      !hazard &&
+      Math.abs(drop.x - g.x) < (g.preparing ? 0.32 : 0.42 + 0.1 * g.progress)
         ? Math.max(0, 1 - (drop.z - g.distance) / 4)
         : 0;
-    obj.scale.setScalar(1 - 0.72 * pull);
+    const factor = g.preparing && !hazard ? 0.68 : 1;
+    obj.scale.setScalar(factor * (1 - 0.72 * pull));
+    if (!badges[i]) {
+      badges[i] = new T.Sprite();
+      scene.add(badges[i]);
+    }
+    const badge = badges[i];
+    badge.visible = !!g.stage && obj.visible && pull === 0 && distance < 38;
+    badge.material = hazard ? warning : food;
+    badge.position.copy(obj.position);
+    badge.position.y += hazard
+      ? tops[drop.type] * 0.58
+      : tops[drop.type] * factor + 0.67;
+    if (hazard) badge.position.z += 1.65;
+    badge.scale.setScalar(Math.max(1.18, distance * 0.062));
     obj.rotation.z = pull * 1.4;
     obj.position.x = T.MathUtils.lerp(obj.position.x, x, pull);
     obj.position.y += pull * 0.72;
     const s = (shadows[i] ??= shadow());
-    s.visible = g.stage !== 3;
+    s.visible = !g.inSpace && obj.visible;
     s.position.copy(obj.position);
     s.position.y += 0.04;
-    s.rotation.x = g.stage ? 0 : Math.atan(grade(drop.z));
+    s.rotation.x =
+      g.stage === 3
+        ? -Math.asin(Math.min(1, distance / 88))
+        : g.stage
+          ? 0
+          : Math.atan(grade(drop.z));
     s.scale.setScalar(g.stage ? 1.65 : 0.75);
   });
-  for (const type of ["flour", "cone", "house", "tower", "planet"] as const)
+  for (const type of [
+    "flour",
+    "cone",
+    "house",
+    "tower",
+    "mountain",
+    "planet",
+  ] as const)
     for (let j = count[type]; j < pool[type].length; j++)
       pool[type][j].visible = false;
+  for (let j = g.drops.length; j < badges.length; j++)
+    badges[j].visible = false;
   for (let j = g.drops.length; j < shadows.length; j++)
     shadows[j].visible = false;
   renderer.render(scene, camera);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Run, rules } from "../src/game.ts";
+import { Run, rules, stages } from "../src/game.ts";
 test("steering and distance", () => {
   const g = new Run();
   for (let i = 0; i < 60; i++) g.tick(1);
@@ -15,30 +15,40 @@ test("cone damage respects invulnerability", () => {
     assert.equal(g.hp, 2);
   }
 });
-test("guardrail requires size and steering, then houses, towers and planets lead to victory", () => {
+test("guardrail requires size and steering, then houses, towers, mountains and planets lead to victory", () => {
   const g = new Run();
   g.x = 0.85;
   g.tick(1);
   assert.equal(g.stage, 0);
   assert.equal(g.breach, 0);
-  for (let stage = 0; stage < 4; stage++) {
+  for (let stage = 0; stage < stages.length; stage++) {
     assert.equal(g.stage, stage);
     const level = g.level;
+    assert.equal(g.stats.size, level.start);
+    for (let j = 0; j < level.prep; j++) {
+      assert.ok(g.isHazard(level.target));
+      g.x = 0;
+      g.drops = [{ x: 0, z: g.distance, type: level.previous.target }];
+      g.tick(0);
+      assert.equal(g.taken, 0);
+    }
+    assert.equal(g.stats.size, level.unlock);
+    assert.ok(!g.isHazard(level.target));
     for (let i = 0; i < level.count; i++) {
       g.x = 0;
       g.drops = [{ x: 0, z: g.distance, type: level.target }];
       g.tick(0);
-      assert.equal(g.stats.size, level.start + (i + 1) * level.gain);
+      assert.equal(g.stats.size, level.unlock + (i + 1) * level.gain);
     }
     if (stage === 0) {
       assert.equal(g.ready, true);
-      assert.equal(g.stats.size, 3);
+      assert.equal(g.stats.size, 5);
       for (let j = 0; j < 90; j++) g.tick(-1);
     }
   }
   assert.equal(g.won, true);
-  assert.equal(g.total, 20);
-  assert.equal(g.stats.size, 756);
+  assert.equal(g.total, 59);
+  assert.equal(g.stats.size, 11559);
   const end = g.distance;
   g.tick(1);
   assert.equal(g.distance, end);
@@ -46,10 +56,10 @@ test("guardrail requires size and steering, then houses, towers and planets lead
 test("generated courses can be completed by steering toward targets", () => {
   for (let attempt = 0; attempt < 20; attempt++) {
     const g = new Run();
-    for (let i = 0; i < 3600 && !g.won; i++) {
+    for (let i = 0; i < 9000 && !g.won; i++) {
       const target = g.ready
         ? 1
-        : (g.drops.find((d) => d.type !== "cone")?.x ?? 0);
+        : (g.drops.find((d) => !g.isHazard(d.type))?.x ?? 0);
       g.tick(Math.sign(target - g.x));
     }
     assert.equal(g.won, true);
@@ -98,4 +108,38 @@ test("each run starts with fresh takoyaki stats", () => {
   assert.equal(stats.size, 1);
   assert.equal(stats.octopus, 0);
   assert.equal(stats.status, "純粋なたこ焼き");
+});
+
+test("each new stage offers safe previous items and an oversized hazard, then converts existing hazards", () => {
+  for (let stage = 1; stage < stages.length; stage++) {
+    const g = new Run();
+    g.stage = stage;
+    g.stats.size = g.level.start;
+    g.tick(0);
+    const [food, danger] = g.drops;
+    assert.equal(food.type, stages[stage - 1].target);
+    assert.equal(danger.type, g.level.target);
+    assert.notEqual(food.x, danger.x);
+    g.x = danger.x;
+    g.distance = danger.z;
+    g.tick(0);
+    assert.equal(g.hp, 2);
+    assert.equal(g.stats.size, g.level.start);
+    for (let i = 0; i < g.level.prep; i++) {
+      const next = g.drops[0];
+      g.distance = next.z;
+      g.x = next.x;
+      g.tick(0);
+    }
+    assert.equal(g.preparing, false);
+    assert.ok(
+      g.drops.length > 0 && g.drops.every((d) => d.type === danger.type),
+    );
+    const next = g.drops[0];
+    g.distance = next.z;
+    g.x = next.x;
+    g.tick(0);
+    assert.equal(g.taken, 1);
+    assert.equal(g.hp, 2);
+  }
 });

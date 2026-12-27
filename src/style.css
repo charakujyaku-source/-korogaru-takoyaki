@@ -271,7 +271,13 @@ body[data-world="1"] {
 body[data-world="2"] {
   background: linear-gradient(#45216d, #ff9964 55%);
 }
+#mission.preparing {
+  border-color: #ff8970;
+}
 body[data-world="3"] {
+  background: linear-gradient(#051637, #1765b1 18%, #b6edff 34%, #198cd1 60%);
+}
+body[data-world="4"] {
   background: radial-gradient(
     ellipse at 78% 45%,
     #472578,
@@ -299,4 +305,39 @@ body[data-world="3"] {
 }
 .won footer {
   bottom: 6%;
+}
+
+#stats > div.size:not(.condition, .scale) {
+  grid-template-columns: 3.7em 1fr 4.5em;
+}
+@media (max-width: 540px) {
+  #mission.preparing {
+    font-size: clamp(10px, 2.65vw, 13px);
+    padding: 0.7em;
+  }
+  header strong {
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 650px) and (max-width: 960px),
+  (min-width: 550px) and (max-height: 440px) {
+  #mission,
+  #mission.preparing {
+    top: auto;
+    bottom: 3%;
+    left: auto;
+    right: 2%;
+    transform: none;
+    font-size: clamp(10px, 1.65vw, 14px);
+  }
+}
+@media (max-width: 360px) {
+  header {
+    gap: 2px;
+  }
+  header strong {
+    font-size: 10px;
+    padding: 6px;
+  }
 }

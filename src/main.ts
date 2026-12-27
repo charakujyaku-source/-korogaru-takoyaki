@@ -135,18 +135,14 @@ function frame(now: number) {
     }
   }
   if (mode === "play") {
-    updateStats(g.stats, g.level.start + g.level.count * g.level.gain);
+    updateStats(g.stats, g.level.goal);
     best.textContent =
-      (g.stage ? "" : "HP " + g.hp) +
-      "　" +
-      Math.floor(g.distance) +
-      " m　" +
-      g.score +
-      " pt";
+      "HP " + g.hp + "　" + Math.floor(g.distance) + " m　" + g.score + " pt";
     const text =
       "0" + (g.stage + 1) + "　" + g.level.name + "　｜　" + g.objective;
     if (mission.textContent !== text) mission.textContent = text;
     mission.classList.toggle("ready", g.ready);
+    mission.classList.toggle("preparing", g.preparing);
   }
   draw(g, mode === "title", now / 1000);
   requestAnimationFrame(frame);
