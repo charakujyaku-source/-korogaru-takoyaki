@@ -2,6 +2,8 @@ export const ingredients = {
   flour: ["小麦粉", "#ffe4a6"],
   sauce: ["ソース", "#c66a42"],
   plastic: ["プラスチック", "#ff5739"],
+  iron: ["鉄", "#c9d4df"],
+  taiyaki: ["たい焼き", "#e99133"],
   stone: ["岩石", "#98afcd"],
   stall: ["屋台", "#ffc136"],
   house: ["家", "#ff8681"],
@@ -23,6 +25,8 @@ export const gaugeScale = { octopus: 3 };
 export const displaySize = (n: number) => Number(n.toFixed(2));
 export const formatSize = (n: number) => displaySize(n) + "倍";
 const extras = [
+  "iron",
+  "taiyaki",
   "plastic",
   "stone",
   "stall",
@@ -49,13 +53,19 @@ export class TakoyakiStats {
     ...recipes.plain,
     plastic: 0,
     stone: 0,
+    iron: 0,
+    taiyaki: 0,
     stall: 0,
     house: 0,
     tower: 0,
     mountain: 0,
     planet: 0,
   };
+  get stuck() {
+    return Number(this.fractions.taiyaki.toFixed(12)) > 0.5;
+  }
   get status() {
+    if (this.stuck) return "たい焼き化・転がれない";
     const k = dominant(this.fractions);
     if (k === "flour") return "純粋なたこ焼き";
     if (k === "sauce") return "濃厚ソースたこ焼き";

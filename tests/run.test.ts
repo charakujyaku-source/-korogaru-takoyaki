@@ -5,6 +5,9 @@ import {
   rules,
   stages,
   highwayScale,
+  catX,
+  highwayEncounter,
+  breakables,
   rivalMotion,
   type Kind,
 } from "../src/game.ts";
@@ -349,4 +352,81 @@ test("start small and automatically enter market after reaching 20", () => {
   for (let i = 0; i < 90; i++) g.tick(0);
   assert.equal(g.level.name, "商店街");
   assert.equal(g.stats.size, 20);
+});
+
+test("cars are hazards on the highway; the 25x iron rule is independent of the 20x exit", () => {
+  const g = new Run();
+  assert.equal(g.level.goal, 20);
+  assert.equal(breakables.car.mass, 18);
+  hit(g, "car");
+  assert.equal(g.stats.size, 0.8);
+  // Isolate the collision rule without delaying the normal highway exit.
+  g.stage = 1;
+  g.stats.size = 24.99;
+  assert.ok(g.isHazard("car"));
+  g.stats.size = 25;
+  assert.ok(!g.isHazard("car"));
+  hit(g, "car");
+  assert.equal(g.stats.size, 26.8);
+  assert.equal(g.stats.fractions.iron, 1.8 / 26.8);
+});
+test("crossing cats fly away at six without changing player composition", () => {
+  const g = new Run();
+  const cat = { x: 0.65, z: 30, type: "cat" as const, direction: 1 };
+  assert.equal(rules.cat.mass, 6);
+  assert.ok(catX(cat, 30) < 0);
+  assert.equal(catX(cat, 0), cat.x);
+  g.stats.size = 5.9;
+  hit(g, "cat");
+  assert.ok(g.stats.size < 5.9);
+  g.stats.size = 6;
+  hit(g, "cat");
+  assert.equal(g.stats.size, 6);
+  assert.equal(g.impact?.type, "cat");
+  assert.equal(g.impact?.outcome, "eject");
+  assert.equal(g.stats.status, "純粋なたこ焼き");
+});
+test("giants follow normal collision ratios but cannot be crushed before the exit", () => {
+  for (const size of rules.giantSizes) {
+    const g = new Run();
+    g.stats.size = 19.99;
+    assert.ok(size <= 30 && g.isHazard("rival", size));
+    hit(g, "rival", size);
+    assert.equal(g.impact?.outcome, size === 30 ? "shattered" : "knockback");
+  }
+});
+test("pure taiyaki stops rotation strictly above half and recovers when diluted", () => {
+  const g = new Run();
+  for (let i = 0; i < 5; i++) hit(g, "taiyaki", 0.4);
+  assert.equal(g.stats.size, 2);
+  assert.ok(Math.abs(g.stats.fractions.taiyaki - 0.5) < 1e-10);
+  assert.equal(g.stats.stuck, false);
+  hit(g, "taiyaki", 0.4);
+  assert.equal(g.stats.stuck, true);
+  const { spin, distance } = g;
+  g.tick(0);
+  assert.equal(g.spin, spin);
+  assert.ok(
+    Math.abs(
+      g.distance -
+        distance -
+        (rules.speed + distance * rules.acceleration) * rules.step * 0.25,
+    ) < 1e-9,
+  );
+  hit(g, "flour");
+  hit(g, "flour");
+  assert.equal(g.stats.stuck, false);
+  g.tick(0);
+  assert.ok(g.spin > spin);
+});
+test("all new encounters can spawn in the highway pool", (t) => {
+  const kinds = new Set();
+  for (const roll of [0.29, 0.38, 0.59, 0.7]) {
+    t.mock.method(Math, "random", () => roll);
+    const d = highwayEncounter();
+    kinds.add(d.type);
+    if (d.type === "rival") assert.ok(d.size! >= 24);
+    t.mock.restoreAll();
+  }
+  assert.equal(kinds.size, 4);
 });

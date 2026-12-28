@@ -15,6 +15,11 @@ export const rules = {
   knockbackLoss: 0.2,
   knockbackTime: 0.42,
   rivalSpeedRatio: 0.2,
+  carSpeedRatio: 0.38,
+  cat: { mass: 6, unlock: 6 },
+  stuckSpeed: 0.25,
+  giantSizes: [24, 27, 30],
+  fishSizes: [0.4, 0.8, 1.5, 3, 6, 12],
   speed: 33,
   limit: 54,
   acceleration: 0.011,
@@ -34,6 +39,7 @@ export const rules = {
 };
 const sizePerMass = 0.1;
 export const breakables = {
+  car: { mass: 18, unlock: 25, ingredient: "iron" },
   cone: { mass: 2, unlock: 2, ingredient: "plastic" },
   rock: { mass: 2.5, unlock: 5, ingredient: "stone" },
 } as const;
@@ -118,14 +124,51 @@ function buildStages() {
 }
 export const stages = buildStages();
 export type Kind =
-  (typeof stages)[number]["target"] | "cone" | "rock" | "rival";
+  | (typeof stages)[number]["target"]
+  | "cone"
+  | "rock"
+  | "rival"
+  | "car"
+  | "cat"
+  | "taiyaki";
 export type Drop = {
   x: number;
   z: number;
   type: Kind;
   size?: number;
   recipe?: Recipe;
+  direction?: number;
 };
+function pick<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+export function highwayEncounter(lane = 0): Omit<Drop, "x" | "z"> {
+  const roll = Math.random();
+  if (roll < 0.27)
+    return {
+      type: "rival",
+      recipe: pick(recipeNames),
+      size: pick([0.8, 2.2, 4.5, 1.4]),
+    };
+  if (roll < 0.34)
+    return {
+      type: "rival",
+      recipe: pick(recipeNames),
+      size: pick(rules.giantSizes),
+    };
+  if (roll < 0.52) return { type: "taiyaki", size: pick(rules.fishSizes) };
+  if (roll < 0.65) return { type: "car" };
+  if (roll < 0.78)
+    return {
+      type: "cat",
+      direction: Math.sign(lane) || (Math.random() < 0.5 ? -1 : 1),
+    };
+  return { type: Math.random() < 0.5 ? "rock" : "cone" };
+}
+// The encounter point is fixed so that a moving obstacle cannot block the safe lane.
+export function catX(drop: Drop, ahead: number) {
+  return drop.x - ((drop.direction ?? 1) * ahead) / 25;
+}
 export const highwayScale = (size: number) => 0.52 * Math.sqrt(size);
 // z is the meeting point. Both objects reach it on the same simulation tick.
 export function rivalMotion(distance: number, z: number, size: number) {
@@ -154,6 +197,7 @@ export class Run {
   }
   impact: {
     outcome: ReturnType<typeof rivalOutcome>;
+    type: "rival" | "taiyaki" | "cat";
     time: number;
     side: number;
     x: number;
@@ -226,9 +270,11 @@ export class Run {
   }
   isHazard(type: Kind, size = 0) {
     return (
-      ((type === "rock" || type === "cone") &&
+      ((type === "rock" || type === "cone" || type === "car") &&
         this.stats.size < breakables[type].unlock) ||
-      (type === "rival" && this.compareRival(size) < 0) ||
+      (type === "cat" && this.stats.size < rules.cat.unlock) ||
+      ((type === "rival" || type === "taiyaki") &&
+        this.compareRival(size) < 0) ||
       (this.preparing && type === this.level.target)
     );
   }
@@ -251,6 +297,7 @@ export class Run {
       !this.breach &&
       !this.ready
     ) {
+      if (this.impact.type === "cat") return "猫を吹き飛ばした！";
       return {
         crush: "粉砕！ 相手の質量を50%吸収",
         eject: "場外！ 相手の質量を20%吸収",
@@ -261,6 +308,7 @@ export class Run {
     }
     if (this.breach) return "ガードレール突破！";
     if (this.ready) return "商店街へ！";
+    if (this.stats.stuck) return "たい焼きが50%以下で回転再開";
     if (this.preparing)
       return (
         this.level.previous.label + "を集めて" + this.level.label + "を避ける"
@@ -303,17 +351,7 @@ export class Run {
         z: this.next,
         ...(this.preparing
           ? { type: this.level.target }
-          : Math.random() < 0.5
-            ? {
-                type: "rival" as const,
-                recipe:
-                  recipeNames[Math.floor(Math.random() * recipeNames.length)],
-                size: [0.8, 2.2, 4.5, 1.4][Math.floor(Math.random() * 4)],
-              }
-            : {
-                type:
-                  Math.random() < 0.5 ? ("rock" as const) : ("cone" as const),
-              }),
+          : highwayEncounter(hazard - 1)),
       });
     }
     // A floating token lines up with the next safe pickup.
@@ -366,9 +404,12 @@ export class Run {
       return;
     }
     const delta =
-      dt * pace * Math.min(r.limit, r.speed + this.distance * r.acceleration);
+      dt *
+      pace *
+      (this.stats.stuck ? r.stuckSpeed : 1) *
+      Math.min(r.limit, r.speed + this.distance * r.acceleration);
     this.distance += delta;
-    this.spin += delta / (0.81 * this.scale);
+    if (!this.stats.stuck) this.spin += delta / (0.81 * this.scale);
     if (this.ready) return;
     while (this.next < this.distance + rules.lookAhead) this.spawn();
     while (this.tokens.length && this.tokens[0].z <= this.distance) {
@@ -390,12 +431,26 @@ export class Run {
       // Resolve just one collision per row, even when radii overlap.
       this.drops = this.drops.filter((other) => other.z !== d.z);
       if (this.boost && this.isHazard(d.type, d.size)) continue;
-      if (d.type === "rival") {
+      if (d.type === "cat" && !this.isHazard("cat")) {
+        this.impact = {
+          type: "cat",
+          outcome: "eject",
+          side: d.direction ?? 1,
+          x: d.x,
+          size: r.cat.mass * sizePerMass,
+          time: this.time,
+          recipe: "plain",
+        };
+        this.event = null;
+        return;
+      }
+      if (d.type === "rival" || d.type === "taiyaki") {
         const rival = d.size!;
         const outcome = rivalOutcome(this.stats.size, rival);
         const side = Math.sign(d.x - this.x) || Math.sign(d.x) || 1;
         this.impact = {
           outcome,
+          type: d.type,
           side,
           time: this.time,
           x: d.x,
@@ -415,16 +470,16 @@ export class Run {
           return;
         }
         this.stats.absorb(
-          "rival",
+          d.type,
           rival * (outcome === "crush" ? r.crushShare : r.ejectShare),
           d.recipe,
         );
-      } else if (this.isHazard(d.type)) {
+      } else if (d.type === "cat" || this.isHazard(d.type)) {
         this.stats.size *=
           1 - (d.type === "rock" ? r.rockLoss : r.obstacleLoss);
         this.shield = r.flash;
         return;
-      } else if (d.type === "cone" || d.type === "rock") {
+      } else if (d.type === "cone" || d.type === "rock" || d.type === "car") {
         const item = breakables[d.type];
         this.stats.absorb(item.ingredient, item.mass * sizePerMass);
       } else {
@@ -439,7 +494,10 @@ export class Run {
           );
       }
       this.total++;
-      if (d.type !== "rival" || this.impact?.outcome === "crush")
+      if (
+        (d.type !== "rival" && d.type !== "taiyaki") ||
+        this.impact?.outcome === "crush"
+      )
         this.event = { x: d.x, time: this.time, type: d.type };
       if (this.stats.size >= this.level.goal) {
         this.tokens = [];

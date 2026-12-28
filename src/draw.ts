@@ -1,3 +1,4 @@
+import { car, cat, taiyaki } from "./traffic.ts";
 import { recipes } from "./stats.ts";
 import { earthY } from "./earth.ts";
 import * as T from "three";
@@ -5,7 +6,7 @@ import { highway } from "./highway.ts";
 import { offset } from "./terrain.ts";
 import { mesh, texture, pickup, dumpling, octopus, coat } from "./art.ts";
 import { worlds } from "./worlds.ts";
-import { rules, rivalMotion, highwayScale, type Run } from "./game.ts";
+import { rules, catX, rivalMotion, highwayScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
 const context = canvas.getContext("webgl2", { alpha: true, antialias: false });
 if (!context) {
@@ -40,8 +41,8 @@ const ring = mesh(
   new T.MeshBasicMaterial({ color: "#fff69d" }),
 );
 const ball = dumpling();
-const launched = ball.clone();
-scene.add(launched);
+const flying = { rival: ball.clone(), cat: cat(), taiyaki: taiyaki() };
+scene.add(...Object.values(flying));
 scene.add(ball);
 const shade = new T.MeshBasicMaterial({
   map: texture(128, 128, (c) => {
@@ -62,6 +63,9 @@ function shadow() {
 const contact = shadow();
 const updateWorld = worlds(scene);
 const pool = {
+  car: [car()],
+  cat: [cat()],
+  taiyaki: [taiyaki()],
   rock: [pickup("rock")],
   rival: [dumpling()],
   cone: [pickup("cone")],
@@ -97,6 +101,9 @@ function badgeMaterial(danger: boolean) {
 const warning = badgeMaterial(true),
   food = badgeMaterial(false);
 const tops = {
+  car: 1.9,
+  cat: 1.45,
+  taiyaki: 1.65,
   rock: 1.4,
   rival: 1.6,
   cone: 1.7,
@@ -190,11 +197,13 @@ export function draw(g: Run, menu: boolean, t: number) {
   ball.position.set(x, y + 0.8 * scale + 1.6 * lift, lift * 1.25);
   const impact = g.impact;
   const flight = impact ? (g.time - impact.time) / 0.72 : 1;
+  for (const model of Object.values(flying)) model.visible = false;
+  const launched = flying[impact?.type ?? "rival"];
   launched.visible =
     impact?.outcome === "eject" && flight < 1 && !g.stage && !g.collapsed;
   if (launched.visible && impact) {
-    coat(launched, recipes[impact.recipe]);
-    const radius = highwayScale(impact.size);
+    if (impact.type === "rival") coat(launched, recipes[impact.recipe]);
+    const radius = impact.type === "cat" ? 1 : highwayScale(impact.size);
     launched.scale.setScalar(radius);
     launched.position.set(
       impact.x * 4.88 + impact.side * flight * 14,
@@ -203,7 +212,11 @@ export function draw(g: Run, menu: boolean, t: number) {
     );
     launched.rotation.set(-flight * 11, 0, -impact.side * flight * 9);
   }
-  ball.rotation.set(menu ? -0.14 : -g.spin, menu ? 0.13 : 0, -x * 0.6);
+  ball.rotation.set(
+    menu ? -0.14 : -g.spin,
+    menu ? 0.13 : 0,
+    g.stats.stuck ? 0 : -x * 0.6,
+  );
   ball.visible =
     !g.won && !g.collapsed && (!g.shield || Math.floor(t * 9) % 2 === 0);
 
@@ -233,6 +246,9 @@ export function draw(g: Run, menu: boolean, t: number) {
   for (let i = g.tokens.length; i < tokens.length; i++)
     tokens[i].visible = false;
   const count = {
+    car: 0,
+    cat: 0,
+    taiyaki: 0,
     flour: 0,
     cone: 0,
     rock: 0,
@@ -254,10 +270,14 @@ export function draw(g: Run, menu: boolean, t: number) {
       drop.type === "rival"
         ? rivalMotion(g.distance, drop.z, drop.size!)
         : null;
-    const distance = motion?.ahead ?? drop.z - g.distance;
-    obj.visible = !g.onEarth || distance < 39;
+    const distance =
+      motion?.ahead ??
+      (drop.z - g.distance) *
+        (drop.type === "car" ? 1 - rules.carSpeedRatio : 1);
+    const lane = drop.type === "cat" ? catX(drop, distance) : drop.x;
+    obj.visible = (!g.onEarth || distance < 39) && Math.abs(lane) < 1.14;
     obj.position.set(
-      drop.x * 4.88 + (g.stage ? 0 : offset(g.distance, distance)),
+      lane * 4.88 + (g.stage ? 0 : offset(g.distance, distance)),
       g.onEarth ? earthY(drop.x * 4.88, distance) + 0.07 : 0,
       -distance,
     );
@@ -270,6 +290,21 @@ export function draw(g: Run, menu: boolean, t: number) {
           : 0,
       0,
     );
+    if (drop.type === "car") {
+      for (const wheel of obj.children)
+        if (wheel.name === "wheel")
+          wheel.rotation.x = (-g.distance * rules.carSpeedRatio) / 0.39;
+    }
+    if (drop.type === "cat") {
+      obj.rotation.y = (drop.direction ?? 1) < 0 ? Math.PI : 0;
+      obj.position.y = 0.12 * Math.abs(Math.sin(g.time * 13));
+      for (const leg of obj.children)
+        if (leg.name === "leg")
+          leg.rotation.z =
+            Math.sign(leg.position.x * leg.position.z) *
+            0.62 *
+            Math.sin(g.time * 15);
+    }
     // Shrink and tip the target into the rolling ball at close range.
     const pull =
       g.stage &&
@@ -278,11 +313,13 @@ export function draw(g: Run, menu: boolean, t: number) {
         ? Math.max(0, 1 - (drop.z - g.distance) / 4)
         : 0;
     const rival = drop.type === "rival";
-    const factor = rival
+    const sized = rival || drop.type === "taiyaki";
+    const factor = sized
       ? highwayScale(drop.size!)
       : g.preparing && !hazard
         ? 0.68
         : 1;
+    if (drop.type === "taiyaki") obj.position.y = 0.88 * factor;
     if (rival) {
       obj.position.y = 0.8 * factor;
       coat(obj, recipes[drop.recipe ?? "plain"]);
@@ -294,11 +331,11 @@ export function draw(g: Run, menu: boolean, t: number) {
     }
     const badge = badges[i];
     badge.visible =
-      (!!g.stage || rival || drop.type === "rock" || drop.type === "cone") &&
+      (!!g.stage || drop.type !== "flour") &&
       obj.visible &&
       pull === 0 &&
       distance < 38;
-    badge.material = rival
+    badge.material = sized
       ? rivalBadge(drop.size!, g.compareRival(drop.size!))
       : hazard
         ? warning
@@ -307,13 +344,15 @@ export function draw(g: Run, menu: boolean, t: number) {
     badge.position.y += hazard
       ? tops[drop.type] * 0.58
       : tops[drop.type] * factor + 0.67;
-    if (rival)
+    if (sized)
       badge.position.y = 1.6 * factor + Math.max(0.74, distance * 0.033);
     else if (drop.type === "rock" || drop.type === "cone")
       badge.position.y = 2.25;
+    else if (drop.type === "car" || drop.type === "cat")
+      badge.position.y = tops[drop.type] + 0.8;
     else if (hazard) badge.position.z += 1.65;
     badge.scale.setScalar(Math.max(1.18, distance * 0.062));
-    if (rival) badge.scale.x *= 2;
+    if (sized) badge.scale.x *= 2;
     obj.rotation.z = pull * 1.4;
     obj.position.x = T.MathUtils.lerp(obj.position.x, x, pull);
     obj.position.y += pull * 0.72;
@@ -322,9 +361,14 @@ export function draw(g: Run, menu: boolean, t: number) {
     s.position.copy(obj.position);
     s.position.y = (g.onEarth ? obj.position.y : 0) + 0.04;
     s.rotation.x = g.onEarth ? -Math.asin(Math.min(1, distance / 88)) : 0;
-    s.scale.setScalar(rival ? factor : g.stage ? 1.65 : 0.75);
+    s.scale.setScalar(
+      sized ? factor : drop.type === "car" || g.stage ? 1.65 : 0.75,
+    );
   });
   for (const type of [
+    "cat",
+    "car",
+    "taiyaki",
     "flour",
     "cone",
     "rock",

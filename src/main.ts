@@ -61,7 +61,9 @@ function screen(next: string) {
     if (g.collapsed)
       el("small").textContent =
         g.impact?.outcome === "shattered"
-          ? "大きなたこ焼きに粉砕された！"
+          ? g.impact.type === "taiyaki"
+            ? "大きなたい焼きに粉砕された！"
+            : "大きなたこ焼きに粉砕された！"
           : "GAME OVER";
     start.textContent = mode === "pause" ? "▶　再開" : "▶　もう一度";
   }
