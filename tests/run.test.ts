@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Run, rules, stages, rivalMotion, type Kind } from "../src/game.ts";
+import {
+  Run,
+  rules,
+  stages,
+  highwayScale,
+  rivalMotion,
+  type Kind,
+} from "../src/game.ts";
 test("steering and distance", () => {
   const g = new Run();
   for (let i = 0; i < 60; i++) g.tick(1);
@@ -107,13 +114,13 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
     }
     if (stage === 0) {
       assert.equal(g.ready, true);
-      assert.equal(g.stats.size, 5);
+      assert.equal(g.stats.size, 20);
       for (let j = 0; j < 90; j++) g.tick(-1);
     }
   }
   assert.equal(g.won, true);
-  assert.equal(g.total, 107);
-  assert.equal(g.stats.size, 11559);
+  assert.equal(g.total, 358);
+  assert.equal(g.stats.size, 25000);
   const end = g.distance;
   g.tick(1);
   assert.equal(g.distance, end);
@@ -121,7 +128,7 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
 test("generated courses can be completed by steering toward targets", () => {
   for (let attempt = 0; attempt < 20; attempt++) {
     const g = new Run();
-    for (let i = 0; i < 15000 && !g.won; i++) {
+    for (let i = 0; i < 42000 && !g.won; i++) {
       const target = g.ready
         ? 1
         : (g.drops.find((d) => !g.isHazard(d.type, d.size))?.x ?? 0);
@@ -166,7 +173,7 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     g.distance = danger.z;
     g.tick(0);
     assert.equal(g.stats.size, g.level.start * 0.8);
-    for (let i = 0; i < 40 && g.preparing; i++) {
+    for (let i = 0; i < 100 && g.preparing; i++) {
       const next = g.drops[0];
       g.distance = next.z;
       g.x = next.x;
@@ -253,11 +260,11 @@ test("octopus tokens charge one dash and do not change composition", () => {
 test("dash passes locked targets without unlocking them", () => {
   const g = new Run();
   g.stage = 1;
-  g.stats.size = 5;
+  g.stats.size = 20;
   g.stats.octopus = 3;
   assert.ok(g.dash());
-  hit(g, "house");
-  assert.equal(g.stats.size, 5);
+  hit(g, "stall");
+  assert.equal(g.stats.size, 20);
   assert.ok(g.preparing);
 });
 
@@ -267,7 +274,7 @@ test("triple base speed with a lower average pickup rate across all stages", () 
   assert.ok(g.distance >= 33 && g.distance < 34);
   assert.equal(g.stats.octopus, 0);
   assert.equal(g.stats.size, 1);
-  const oldGaps = [14, 17, 20, 21, 22];
+  const oldGaps = [14, 16, 17, 20, 21, 22];
   for (const [i, stage] of stages.entries()) {
     assert.ok(
       Math.abs(rules.speed / stage.gap - (0.8 * 11) / oldGaps[i]) < 1e-9,
@@ -281,15 +288,15 @@ test("triple base speed with a lower average pickup rate across all stages", () 
 test("mass units preserve other gains while flour gives one tenth", () => {
   assert.deepEqual(
     stages.map((s) => s.mass),
-    [1, 30, 180, 1000, 10000],
+    [1, 10, 30, 180, 1000, 10000],
   );
   assert.deepEqual(
     stages.map((s) => s.gain),
-    [0.1, 3, 18, 100, 1000],
+    [0.1, 1, 3, 18, 100, 1000],
   );
   assert.deepEqual(
     stages.map((s) => s.goal),
-    [5, 31, 187, 1159, 11559],
+    [20, 40, 100, 640, 4000, 25000],
   );
   const g = new Run();
   hit(g, "flour");
@@ -300,7 +307,46 @@ test("rivals roll forward with radius-dependent spin and meet at the collision p
     b = rivalMotion(40, 100, 1);
   const travel = 40 + b.ahead - a.ahead;
   assert.ok(travel > 0 && b.ahead < a.ahead);
-  assert.equal(-b.rotation * 0.8, travel);
+  assert.equal(-b.rotation * 0.8 * highwayScale(1), travel);
   assert.equal(rivalMotion(40, 100, 4).rotation, b.rotation / 2);
   assert.equal(rivalMotion(100, 100, 1).ahead, 0);
+});
+
+test("cones and stones change from hazards to pure material pickups at their boundaries", () => {
+  for (const [type, unlock, gain, ingredient] of [
+    ["cone", 2, 0.2, "plastic"],
+    ["rock", 5, 0.25, "stone"],
+  ] as const) {
+    const g = new Run();
+    g.stats.size = unlock - 0.01;
+    assert.ok(g.isHazard(type));
+    hit(g, type);
+    assert.equal(g.stats.fractions[ingredient], 0);
+    g.stats.size = unlock;
+    assert.ok(!g.isHazard(type));
+    hit(g, type);
+    assert.equal(g.stats.size, unlock + gain);
+    assert.equal(g.stats.fractions[ingredient], gain / (unlock + gain));
+    assert.notEqual(g.stats.status, "純粋なたこ焼き");
+  }
+});
+test("rival absorption transfers only the absorbed mass of that recipe", () => {
+  const g = new Run();
+  g.drops = [{ x: 0, z: 0, type: "rival", size: 0.8, recipe: "stone" }];
+  g.tick(0);
+  assert.equal(g.stats.status, "岩石入りたこ焼き");
+  assert.ok(Math.abs(g.stats.fractions.stone - (0.16 * 0.7) / 1.16) < 1e-10);
+  assert.ok(
+    Math.abs(Object.values(g.stats.fractions).reduce((a, b) => a + b, 0) - 1) <
+      1e-10,
+  );
+});
+test("start small and automatically enter market after reaching 20", () => {
+  const g = new Run();
+  assert.ok(g.scale < 0.6);
+  g.stats.size = 19.8;
+  hit(g, "cone");
+  for (let i = 0; i < 90; i++) g.tick(0);
+  assert.equal(g.level.name, "商店街");
+  assert.equal(g.stats.size, 20);
 });

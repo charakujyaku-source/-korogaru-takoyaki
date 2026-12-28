@@ -147,7 +147,7 @@ function frame(now: number) {
             ? 58
             : g.breach
               ? 130
-              : 830 - g.stage * 170,
+              : 830 - g.stage * 135,
       );
     if (g.collapsed || g.won) {
       record = Math.max(record, g.score);

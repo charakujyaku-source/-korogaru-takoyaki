@@ -1,3 +1,4 @@
+import { dominant, ingredients, type Mix, type Ingredient } from "./stats.ts";
 import * as T from "three";
 export function texture(
   w: number,
@@ -135,6 +136,15 @@ export function dumpling() {
     -0.075,
     0.792,
   ).rotation.z = Math.PI;
+  const chips = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    mat("#ffffff", 24),
+    100,
+  );
+  chips.name = "ingredients";
+  chips.frustumCulled = false;
+  chips.count = 0;
+  ball.add(chips);
   return ball;
 }
 // An octopus with a raised brow, a siphon and eight curled feet.
@@ -250,6 +260,40 @@ export function pickup(type: string) {
       0,
       0.1,
     ).rotation.x = Math.PI / 2;
+  } else if (type === "stall") {
+    const wood = mat("#814227"),
+      red = mat("#db3928"),
+      cream = mat("#ffebae");
+    mesh(group, new T.BoxGeometry(2.4, 0.9, 1.4), wood, 0, 0.55);
+    mesh(group, new T.BoxGeometry(2.6, 0.13, 1.6), cream, 0, 1);
+    for (const side of [-1, 1]) {
+      mesh(group, new T.BoxGeometry(0.1, 1.5, 0.12), wood, side * 1.08, 1.6);
+      mesh(
+        group,
+        new T.CylinderGeometry(0.27, 0.27, 0.18, 12),
+        mat("#433132"),
+        side * 0.82,
+        0.27,
+        0.7,
+      ).rotation.x = Math.PI / 2;
+    }
+    for (let j = -3; j <= 3; j++)
+      mesh(
+        group,
+        new T.BoxGeometry(0.39, 0.32, 1.88),
+        j % 2 ? red : cream,
+        j * 0.39,
+        2.26,
+      ).rotation.x = 0.14;
+    for (let j = -2; j <= 2; j++)
+      mesh(
+        group,
+        new T.SphereGeometry(0.16, 10, 8),
+        mat("#b44a18"),
+        j * 0.34,
+        1.19,
+        0.27,
+      );
   } else if (type === "house") {
     const wall = mat("#ffdaa3"),
       roof = mat("#bc452c"),
@@ -359,4 +403,56 @@ export function pickup(type: string) {
     ).rotation.set(1.38, 0.23, 0.1);
   }
   return group;
+}
+
+// Each clone owns its instance buffers. Colours are assigned by absorbed share.
+export function coat(ball: T.Group, mix: Mix) {
+  const entries = Object.entries(mix) as [Ingredient, number][];
+  const key = JSON.stringify(mix);
+  if (ball.userData.coat === key) return;
+  ball.userData.coat = key;
+  const chips = ball.getObjectByName("ingredients") as T.InstancedMesh;
+  const main = dominant(mix);
+  const crust = ball.children[0] as T.Mesh<
+    T.BufferGeometry,
+    T.MeshPhongMaterial
+  >;
+  if (!ball.userData.independentSkin) {
+    crust.material = crust.material.clone();
+    ball.userData.independentSkin = true;
+  }
+  const skin = crust.material;
+  skin.color.set("#ffffff");
+  skin.emissive.set("#000000");
+  if (main !== "flour") {
+    const tint = new T.Color(ingredients[main][1]);
+    const intensity = Math.min(0.92, 0.32 + (mix[main] ?? 0));
+    skin.color.lerp(tint, intensity);
+    skin.emissive.copy(tint).multiplyScalar(intensity * 0.22);
+  }
+  let n = 0;
+  const part = new T.Object3D();
+  for (const [kind, share] of entries) {
+    if (!share || kind === "flour" || (kind === "sauce" && share < 0.2))
+      continue;
+    const color = new T.Color(ingredients[kind][1]);
+    const count = Math.max(1, Math.floor(share * 90), kind === main ? 8 : 0);
+    for (let j = 0; j < count && n < 100; j++, n++) {
+      const y = ((n * 0.618034) % 1) * 2 - 1;
+      const r = Math.sqrt(1 - y * y),
+        a = n * 2.145;
+      part.position
+        .set(Math.cos(a) * r, y, Math.sin(a) * r)
+        .multiplyScalar(0.825);
+      part.lookAt(0, 0, 0);
+      part.rotateZ(n * 2.4);
+      part.scale.set(0.125, 0.095, kind === "stone" ? 0.12 : 0.055);
+      part.updateMatrix();
+      chips.setMatrixAt(n, part.matrix);
+      chips.setColorAt(n, color);
+    }
+  }
+  chips.count = n;
+  chips.instanceMatrix.needsUpdate = true;
+  if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
 }

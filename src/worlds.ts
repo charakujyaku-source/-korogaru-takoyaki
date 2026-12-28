@@ -4,9 +4,23 @@ import { mat, mesh, texture } from "./art.ts";
 import { offset, turn } from "./terrain.ts";
 import type { Run } from "./game.ts";
 
-function district(high: boolean) {
+function district(high: boolean, market = false) {
   const district = new T.Group();
   const map = texture(512, 512, (c) => {
+    if (market) {
+      c.fillStyle = "#bd8a6e";
+      c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 32; i++)
+        for (let j = 0; j < 16; j++) {
+          c.fillStyle = ["#eac9a1", "#e8bb97", "#d9ac8c"][(i + j * 2) % 3];
+          c.fillRect(i * 16, j * 32, 15, 31);
+        }
+      for (const x of [167, 341]) {
+        c.fillStyle = "#885342";
+        c.fillRect(x, 0, 4, 512);
+      }
+      return;
+    }
     c.fillStyle = high ? "#333354" : "#78a35d";
     c.fillRect(0, 0, 512, 512);
     c.fillStyle = high ? "#464c71" : "#c3be9a";
@@ -29,7 +43,11 @@ function district(high: boolean) {
     -90,
   ).rotation.x = -Math.PI / 2;
   const box = new T.BoxGeometry();
-  const buildings = new T.InstancedMesh(box, new T.MeshLambertMaterial(), 320);
+  const buildings = new T.InstancedMesh(
+    box,
+    new T.MeshLambertMaterial(),
+    market ? 900 : 320,
+  );
   const dummy = new T.Object3D();
   let n = 0;
   function block(
@@ -47,10 +65,65 @@ function district(high: boolean) {
     buildings.setMatrixAt(n, dummy.matrix);
     buildings.setColorAt(n++, new T.Color(color));
   }
+  const signs = market
+    ? ["たこ焼", "青果店", "甘味処", "魚 市"].map(
+        (name, i) =>
+          new T.MeshBasicMaterial({
+            map: texture(512, 128, (c) => {
+              c.fillStyle = ["#ba3019", "#176754", "#7a3755", "#23568a"][i];
+              c.fillRect(0, 0, 512, 128);
+              c.strokeStyle = "#ffe8af";
+              c.lineWidth = 5;
+              c.strokeRect(6, 6, 500, 116);
+              c.fillStyle = "#fff5d2";
+              c.font = "bold 84px sans-serif";
+              c.textAlign = "center";
+              c.fillText(name, 256, 95);
+            }),
+          }),
+      )
+    : [];
+  const board = new T.PlaneGeometry(5.6, 1.4);
   for (let i = 0; i < 20; i++)
     for (const side of [-1, 1]) {
       const x = side * (10 + Math.random() * 2),
         z = 14 - i * 8;
+      if (market) {
+        const index = (i + (side > 0 ? 2 : 0)) % 4;
+        const color = ["#d73922", "#208870", "#aa4368", "#286bb2"][index];
+        block(side * 10, 3, z, 5, 7, 7.98, "#ffe3af");
+        block(side * 7.4, 2, z, 0.2, 4, 7.9, "#6e3527");
+        for (let k = -2; k <= 2; k++)
+          block(side * 7.23, 1.5, z + k * 1.45, 0.18, 2.75, 1.25, "#ffbd62");
+        block(side * 6.82, 3.28, z, 1.75, 0.24, 7.8, color);
+        for (let k = -3; k <= 3; k++)
+          block(
+            side * 6,
+            3.07,
+            z + k * 1.1,
+            0.18,
+            0.5,
+            1.1,
+            k % 2 ? color : "#fff1c1",
+          );
+        block(side * 7.3, 6.45, z, 1.25, 0.45, 8, "#553331");
+        mesh(district, board, signs[index], side * 7.4, 5, z).rotation.y =
+          (-side * Math.PI) / 2;
+        if (side === 1 && i % 2 === 0) {
+          block(0, 6.25, z, 14.8, 0.05, 0.05, "#3c2734");
+          for (let k = -4; k <= 4; k++)
+            block(
+              k * 1.45,
+              5.89,
+              z,
+              0.52,
+              0.73,
+              0.5,
+              k % 2 ? "#fff4ad" : "#fa3824",
+            );
+        }
+        continue;
+      }
       const h = high ? 6 + Math.random() * 13 : 2 + Math.random() * 2;
       block(x, h / 2, z, 4, h, 4, high ? "#35346a" : "#fff5c9");
       block(x, h, z, 4.4, 0.52, 4.4, high ? "#786497" : "#c35e46");
@@ -73,11 +146,12 @@ function district(high: boolean) {
 
 export function worlds(scene: T.Scene) {
   const updateEarth = earth(scene);
-  const suburb = district(false),
+  const market = district(false, true),
+    suburb = district(false),
     metro = district(true);
   const cosmos = new T.Group(),
     hole = new T.Group();
-  scene.add(suburb, metro, cosmos, hole);
+  scene.add(market, suburb, metro, cosmos, hole);
   const dots = new T.BufferGeometry();
   const stars = Array.from({ length: 5400 }, () => Math.random() * 120 - 60);
   dots.setAttribute("position", new T.Float32BufferAttribute(stars, 3));
@@ -166,20 +240,21 @@ export function worlds(scene: T.Scene) {
   return (g: Run, t: number, x: number, y: number) => {
     const level = g.stage,
       space = g.inSpace;
-    updateEarth(level === 3, g.distance);
+    updateEarth(g.onEarth, g.distance);
     if (previous !== level) {
       previous = level;
       document.body.dataset.world = String(level);
       scene.fog = space
         ? null
         : new T.FogExp2(
-            ["#c5e4ef", "#fff6cc", "#dd96ad", "#b6e8ff"][level],
+            ["#c5e4ef", "#ffc796", "#fff6cc", "#dd96ad", "#b6e8ff"][level],
             level ? 0.018 : 0.012,
           );
     }
-    suburb.visible = level === 1;
-    metro.visible = level === 2;
-    suburb.position.z = metro.position.z = g.distance % 32;
+    market.visible = level === 1;
+    suburb.visible = level === 2;
+    metro.visible = level === 3;
+    market.position.z = suburb.position.z = metro.position.z = g.distance % 32;
     cosmos.visible = space;
     spaceRoad.visible = !g.won;
     cosmos.children[0].rotation.z = g.time * 0.018;

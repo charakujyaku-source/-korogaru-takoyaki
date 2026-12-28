@@ -1,4 +1,9 @@
-import { gaugeScale, TakoyakiStats } from "./stats.ts";
+import {
+  recipeNames,
+  type Recipe,
+  gaugeScale,
+  TakoyakiStats,
+} from "./stats.ts";
 
 export const rules = {
   step: 1 / 60,
@@ -28,51 +33,64 @@ export const rules = {
   breachTime: 0.7,
 };
 const sizePerMass = 0.1;
+export const breakables = {
+  cone: { mass: 2, unlock: 2, ingredient: "plastic" },
+  rock: { mass: 2.5, unlock: 5, ingredient: "stone" },
+} as const;
 const progression = [
   {
     name: "高速道路",
     target: "flour",
     label: "小麦粉",
     mass: 1,
-    count: 40,
+    count: 190,
     gap: 14,
     prep: 0,
+  },
+  {
+    name: "商店街",
+    target: "stall",
+    label: "屋台",
+    mass: 10,
+    count: 19,
+    gap: 16,
+    prep: 10,
   },
   {
     name: "住宅街",
     target: "house",
     label: "家",
     mass: 30,
-    count: 8,
+    count: 18,
     gap: 17,
-    prep: 20,
+    prep: 6,
   },
   {
     name: "大都市",
     target: "tower",
     label: "ビル",
     mass: 180,
-    count: 8,
+    count: 29,
     gap: 20,
-    prep: 4,
+    prep: 6,
   },
   {
     name: "地球上",
     target: "mountain",
     label: "山",
     mass: 1000,
-    count: 9,
+    count: 30,
     gap: 21,
-    prep: 4,
+    prep: 20,
   },
   {
     name: "宇宙",
     target: "planet",
     label: "惑星",
     mass: 10000,
-    count: 10,
+    count: 20,
     gap: 22,
-    prep: 4,
+    prep: 10,
   },
 ] as const;
 
@@ -101,8 +119,14 @@ function buildStages() {
 export const stages = buildStages();
 export type Kind =
   (typeof stages)[number]["target"] | "cone" | "rock" | "rival";
-export type Drop = { x: number; z: number; type: Kind; size?: number };
-export const highwayScale = (size: number) => Math.sqrt(size);
+export type Drop = {
+  x: number;
+  z: number;
+  type: Kind;
+  size?: number;
+  recipe?: Recipe;
+};
+export const highwayScale = (size: number) => 0.52 * Math.sqrt(size);
 // z is the meeting point. Both objects reach it on the same simulation tick.
 export function rivalMotion(distance: number, z: number, size: number) {
   const travel = distance * rules.rivalSpeedRatio;
@@ -134,6 +158,7 @@ export class Run {
     side: number;
     x: number;
     size: number;
+    recipe: Recipe;
   } | null = null;
   get airborne() {
     if (this.impact?.outcome !== "knockback" || this.collapsed) return 0;
@@ -201,11 +226,14 @@ export class Run {
   }
   isHazard(type: Kind, size = 0) {
     return (
-      type === "rock" ||
-      type === "cone" ||
+      ((type === "rock" || type === "cone") &&
+        this.stats.size < breakables[type].unlock) ||
       (type === "rival" && this.compareRival(size) < 0) ||
       (this.preparing && type === this.level.target)
     );
+  }
+  get onEarth() {
+    return this.level.target === "mountain";
   }
   get inSpace() {
     return this.level.target === "planet";
@@ -232,12 +260,17 @@ export class Run {
       }[this.impact.outcome];
     }
     if (this.breach) return "ガードレール突破！";
-    if (this.ready) return "← 左右どちらかの端へ進んで突破 →";
+    if (this.ready) return "商店街へ！";
     if (this.preparing)
       return (
         this.level.previous.label + "を集めて" + this.level.label + "を避ける"
       );
-    if (!this.stage) return "小麦粉と小さなたこ焼きを吸収";
+    if (!this.stage)
+      return this.stats.size >= breakables.rock.unlock
+        ? "コーンと石も吸収可能"
+        : this.stats.size >= breakables.cone.unlock
+          ? "コーンも吸収可能"
+          : "小麦粉と小さなたこ焼きを吸収";
     return this.level.label + "を取り込む";
   }
   private advance() {
@@ -273,6 +306,8 @@ export class Run {
           : Math.random() < 0.5
             ? {
                 type: "rival" as const,
+                recipe:
+                  recipeNames[Math.floor(Math.random() * recipeNames.length)],
                 size: [0.8, 2.2, 4.5, 1.4][Math.floor(Math.random() * 4)],
               }
             : {
@@ -320,6 +355,7 @@ export class Run {
           2.6 *
           Math.max(0, 1 - (this.time - this.impact.time) / r.knockbackTime)
         : 0;
+    if (this.ready) dir = Math.sign(this.x) || Math.sign(dir) || 1;
     this.x = Math.min(
       r.edge,
       Math.max(-r.edge, this.x + dt * (dir * r.steer * pace + recoil)),
@@ -358,7 +394,14 @@ export class Run {
         const rival = d.size!;
         const outcome = rivalOutcome(this.stats.size, rival);
         const side = Math.sign(d.x - this.x) || Math.sign(d.x) || 1;
-        this.impact = { outcome, side, time: this.time, x: d.x, size: rival };
+        this.impact = {
+          outcome,
+          side,
+          time: this.time,
+          x: d.x,
+          size: rival,
+          recipe: d.recipe ?? "plain",
+        };
         this.event = null;
         if (outcome === "tie") return;
         if (outcome === "shattered") {
@@ -374,16 +417,16 @@ export class Run {
         this.stats.absorb(
           "rival",
           rival * (outcome === "crush" ? r.crushShare : r.ejectShare),
+          d.recipe,
         );
-      } else if (
-        d.type === "rock" ||
-        d.type === "cone" ||
-        this.isHazard(d.type)
-      ) {
+      } else if (this.isHazard(d.type)) {
         this.stats.size *=
           1 - (d.type === "rock" ? r.rockLoss : r.obstacleLoss);
         this.shield = r.flash;
         return;
+      } else if (d.type === "cone" || d.type === "rock") {
+        const item = breakables[d.type];
+        this.stats.absorb(item.ingredient, item.mass * sizePerMass);
       } else {
         const prep = this.preparing;
         this.stats.absorb(

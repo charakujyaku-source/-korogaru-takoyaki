@@ -264,19 +264,19 @@ body {
     font-size: clamp(10px, 2.9vw, 15px);
   }
 }
-body[data-world="1"] {
+body[data-world="2"] {
   background: linear-gradient(#6ac5f8, #ffffd9 60%);
 }
-body[data-world="2"] {
+body[data-world="3"] {
   background: linear-gradient(#45216d, #ff9964 55%);
 }
 #mission.preparing {
   border-color: #ff8970;
 }
-body[data-world="3"] {
+body[data-world="4"] {
   background: linear-gradient(#051637, #1765b1 18%, #b6edff 34%, #198cd1 60%);
 }
-body[data-world="4"] {
+body[data-world="5"] {
   background: radial-gradient(
     ellipse at 78% 45%,
     #472578,
@@ -484,4 +484,12 @@ header {
     bottom: auto;
     padding: 0.3em 0.8em;
   }
+}
+
+body[data-world="1"] {
+  background: linear-gradient(#ffaf78, #ffdb98 40%, #cd8267);
+}
+.legend div {
+  white-space: nowrap;
+  font-size: 0.92em;
 }

@@ -1,8 +1,9 @@
+import { recipes } from "./stats.ts";
 import { earthY } from "./earth.ts";
 import * as T from "three";
 import { highway } from "./highway.ts";
 import { offset } from "./terrain.ts";
-import { mesh, texture, pickup, dumpling, octopus } from "./art.ts";
+import { mesh, texture, pickup, dumpling, octopus, coat } from "./art.ts";
 import { worlds } from "./worlds.ts";
 import { rules, rivalMotion, highwayScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
@@ -65,6 +66,7 @@ const pool = {
   rival: [dumpling()],
   cone: [pickup("cone")],
   flour: [pickup("flour")],
+  stall: [pickup("stall")],
   house: [pickup("house")],
   tower: [pickup("tower")],
   mountain: [pickup("mountain")],
@@ -99,6 +101,7 @@ const tops = {
   rival: 1.6,
   cone: 1.7,
   flour: 1.9,
+  stall: 2.55,
   house: 3.3,
   tower: 5.6,
   mountain: 3.2,
@@ -152,10 +155,11 @@ export function draw(g: Run, menu: boolean, t: number) {
   const x =
       g.x * 4.88 +
       (g.breach ? Math.sign(g.x) * (1 - g.breach / rules.breachTime) * 2 : 0),
-    y = g.stage === 3 ? earthY(x, 0) + 0.07 : 0;
+    y = g.onEarth ? earthY(x, 0) + 0.07 : 0;
   updateHighway(!g.stage, g.distance);
   updateWorld(g, t, x, y);
-  const scale = g.scale;
+  const scale = menu ? 1 : g.scale;
+  coat(ball, g.stats.fractions);
   const portrait = Math.max(1, 1.21 / camera.aspect);
   const surge = Math.min(1, g.boost * 4, (rules.boostSeconds - g.boost) * 4);
   const fov = 54 + surge * 9;
@@ -166,7 +170,7 @@ export function draw(g: Run, menu: boolean, t: number) {
   const back = menu
     ? Math.max(5.6, 2.2 / camera.aspect)
     : (10.4 + (scale - 1) * 5) * Math.sqrt(portrait);
-  const pitch = menu ? 0.14 : g.stage >= 3 ? 0.26 : 0.085;
+  const pitch = menu ? 0.14 : g.onEarth || g.inSpace ? 0.26 : 0.085;
   const framing = menu ? 0.118 : camera.aspect < 0.8 ? 0.135 : 0.215;
   const elevation = Math.tan(Math.atan(framing) + pitch) * back;
   camera.position.set(
@@ -189,6 +193,7 @@ export function draw(g: Run, menu: boolean, t: number) {
   launched.visible =
     impact?.outcome === "eject" && flight < 1 && !g.stage && !g.collapsed;
   if (launched.visible && impact) {
+    coat(launched, recipes[impact.recipe]);
     const radius = highwayScale(impact.size);
     launched.scale.setScalar(radius);
     launched.position.set(
@@ -215,10 +220,10 @@ export function draw(g: Run, menu: boolean, t: number) {
     if (!model.parent) scene.add(model);
     const ahead = token.z - g.distance;
     const tx = token.x * 4.88 + (g.stage ? 0 : offset(g.distance, ahead));
-    model.visible = g.stage !== 3 || ahead < 39;
+    model.visible = !g.onEarth || ahead < 39;
     model.position.set(
       tx,
-      (g.stage === 3 ? earthY(tx, ahead) : 0) +
+      (g.onEarth ? earthY(tx, ahead) : 0) +
         1.1 +
         0.15 * Math.sin(g.time * 5 + i),
       -ahead,
@@ -232,6 +237,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     cone: 0,
     rock: 0,
     rival: 0,
+    stall: 0,
     house: 0,
     tower: 0,
     mountain: 0,
@@ -240,7 +246,7 @@ export function draw(g: Run, menu: boolean, t: number) {
   g.drops.forEach((drop, i) => {
     const arr = pool[drop.type],
       j = count[drop.type]++;
-    if (!arr[j]) arr.push(arr[0].clone());
+    if (!arr[j]) arr.push(drop.type === "rival" ? dumpling() : arr[0].clone());
     const obj = arr[j];
     if (!obj.parent) scene.add(obj);
     const hazard = g.isHazard(drop.type, drop.size);
@@ -249,10 +255,10 @@ export function draw(g: Run, menu: boolean, t: number) {
         ? rivalMotion(g.distance, drop.z, drop.size!)
         : null;
     const distance = motion?.ahead ?? drop.z - g.distance;
-    obj.visible = g.stage !== 3 || distance < 39;
+    obj.visible = !g.onEarth || distance < 39;
     obj.position.set(
       drop.x * 4.88 + (g.stage ? 0 : offset(g.distance, distance)),
-      g.stage === 3 ? earthY(drop.x * 4.88, distance) + 0.07 : 0,
+      g.onEarth ? earthY(drop.x * 4.88, distance) + 0.07 : 0,
       -distance,
     );
     obj.rotation.set(
@@ -277,7 +283,10 @@ export function draw(g: Run, menu: boolean, t: number) {
       : g.preparing && !hazard
         ? 0.68
         : 1;
-    if (rival) obj.position.y = 0.8 * factor;
+    if (rival) {
+      obj.position.y = 0.8 * factor;
+      coat(obj, recipes[drop.recipe ?? "plain"]);
+    }
     obj.scale.setScalar(factor * (1 - 0.72 * pull));
     if (!badges[i]) {
       badges[i] = new T.Sprite();
@@ -285,7 +294,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     }
     const badge = badges[i];
     badge.visible =
-      (!!g.stage || rival || drop.type === "rock") &&
+      (!!g.stage || rival || drop.type === "rock" || drop.type === "cone") &&
       obj.visible &&
       pull === 0 &&
       distance < 38;
@@ -298,8 +307,10 @@ export function draw(g: Run, menu: boolean, t: number) {
     badge.position.y += hazard
       ? tops[drop.type] * 0.58
       : tops[drop.type] * factor + 0.67;
-    if (rival) badge.position.y = 0.8 * factor + 0.63;
-    else if (drop.type === "rock") badge.position.y = 2;
+    if (rival)
+      badge.position.y = 1.6 * factor + Math.max(0.74, distance * 0.033);
+    else if (drop.type === "rock" || drop.type === "cone")
+      badge.position.y = 2.25;
     else if (hazard) badge.position.z += 1.65;
     badge.scale.setScalar(Math.max(1.18, distance * 0.062));
     if (rival) badge.scale.x *= 2;
@@ -309,8 +320,8 @@ export function draw(g: Run, menu: boolean, t: number) {
     const s = (shadows[i] ??= shadow());
     s.visible = !g.inSpace && obj.visible;
     s.position.copy(obj.position);
-    s.position.y = (g.stage === 3 ? obj.position.y : 0) + 0.04;
-    s.rotation.x = g.stage === 3 ? -Math.asin(Math.min(1, distance / 88)) : 0;
+    s.position.y = (g.onEarth ? obj.position.y : 0) + 0.04;
+    s.rotation.x = g.onEarth ? -Math.asin(Math.min(1, distance / 88)) : 0;
     s.scale.setScalar(rival ? factor : g.stage ? 1.65 : 0.75);
   });
   for (const type of [
@@ -318,6 +329,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     "cone",
     "rock",
     "rival",
+    "stall",
     "house",
     "tower",
     "mountain",
