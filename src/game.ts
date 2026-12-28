@@ -24,6 +24,8 @@ export const rules = {
   aunt: { loss: 0.2, track: 0.15, reach: 0.18 },
   previousChance: 0.4,
   stuckSpeed: 0.25,
+  marketSize: { min: 18, max: 80 },
+  marketGiantSize: { min: 120, max: 250 },
   giantSizes: [24, 27, 30],
   fishSizes: [0.4, 0.8, 1.5, 3, 6, 12],
   speed: 33,
@@ -64,7 +66,7 @@ const progression = [
     target: "stall",
     label: "屋台",
     mass: 10,
-    count: 19,
+    count: 79,
     gap: 16,
     prep: 10,
   },
@@ -73,36 +75,36 @@ const progression = [
     target: "house",
     label: "家",
     mass: 30,
-    count: 18,
+    count: 45,
     gap: 17,
-    prep: 6,
+    prep: 15,
   },
   {
     name: "大都市",
     target: "tower",
     label: "ビル",
     mass: 180,
-    count: 29,
+    count: 72,
     gap: 20,
-    prep: 6,
+    prep: 18,
   },
   {
     name: "地球上",
     target: "mountain",
     label: "山",
     mass: 1000,
-    count: 30,
+    count: 75,
     gap: 21,
-    prep: 20,
+    prep: 50,
   },
   {
     name: "宇宙",
     target: "planet",
     label: "惑星",
     mass: 10000,
-    count: 20,
+    count: 50,
     gap: 22,
-    prep: 10,
+    prep: 25,
   },
 ] as const;
 
@@ -175,6 +177,9 @@ export function highwayEncounter(lane = 0): Omit<Drop, "x" | "z"> {
     };
   return { type: Math.random() < 0.5 ? "rock" : "cone" };
 }
+function randomSize({ min, max }: { min: number; max: number }) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
 export function marketEncounter(): Omit<Drop, "x" | "z"> {
   const type = pick([
     "bomb",
@@ -190,10 +195,12 @@ export function marketEncounter(): Omit<Drop, "x" | "z"> {
   if (type === "rival" || type === "giant")
     return {
       type: "rival",
-      size: pick(type === "giant" ? rules.giantSizes : [0.8, 2.2, 4.5, 1.4]),
+      size: randomSize(
+        type === "giant" ? rules.marketGiantSize : rules.marketSize,
+      ),
       recipe: pick(recipeNames),
     };
-  if (type === "taiyaki") return { type, size: pick(rules.fishSizes) };
+  if (type === "taiyaki") return { type, size: randomSize(rules.marketSize) };
   return { type };
 }
 // The encounter point is fixed so that a moving obstacle cannot block the safe lane.
@@ -201,12 +208,21 @@ export function catX(drop: Drop, ahead: number) {
   return drop.x - ((drop.direction ?? 1) * ahead) / 25;
 }
 export const highwayScale = (size: number) => 0.52 * Math.sqrt(size);
+// Use one radius scale for the market's player and rivals, even above 100x.
+export function modelScale(size: number, stage: number) {
+  return stage === 1 ? Math.cbrt(size / stages[1].start) : highwayScale(size);
+}
 // z is the meeting point. Both objects reach it on the same simulation tick.
-export function rivalMotion(distance: number, z: number, size: number) {
+export function rivalMotion(
+  distance: number,
+  z: number,
+  size: number,
+  stage = 0,
+) {
   const travel = distance * rules.rivalSpeedRatio;
   return {
     ahead: (z - distance) * (1 - rules.rivalSpeedRatio),
-    rotation: -travel / (0.8 * highwayScale(size)),
+    rotation: -travel / (0.8 * modelScale(size, stage)),
   };
 }
 // Size is proportional to mass. Compare in fixed-point units before HUD rounding.
@@ -324,9 +340,10 @@ export class Run {
     return this.level.target === "planet";
   }
   get scale() {
-    return this.stage
-      ? Math.min(1, this.stats.size / this.level.start) + this.progress * 0.85
-      : highwayScale(this.stats.size);
+    if (this.stage <= 1) return modelScale(this.stats.size, this.stage);
+    return (
+      Math.min(1, this.stats.size / this.level.start) + this.progress * 0.85
+    );
   }
   get objective() {
     if (this.notice && this.time - this.notice.time < 1.1 && !this.ready)

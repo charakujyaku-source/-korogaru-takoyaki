@@ -5,6 +5,7 @@ import {
   rules,
   stages,
   highwayScale,
+  modelScale,
   catX,
   highwayEncounter,
   marketEncounter,
@@ -123,8 +124,8 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
     }
   }
   assert.equal(g.won, true);
-  assert.equal(g.total, 358);
-  assert.equal(g.stats.size, 25000);
+  assert.equal(g.total, 629);
+  assert.equal(g.stats.size, 62500);
   const end = g.distance;
   g.tick(1);
   assert.equal(g.distance, end);
@@ -132,7 +133,7 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
 test("generated courses can be completed by steering toward targets", () => {
   for (let attempt = 0; attempt < 20; attempt++) {
     const g = new Run();
-    for (let i = 0; i < 42000 && !g.won; i++) {
+    for (let i = 0; i < 75000 && !g.won; i++) {
       const target = g.ready
         ? 1
         : (g.drops.find((d) => !g.isHazard(d.type, d.size))?.x ?? 0);
@@ -299,7 +300,7 @@ test("mass units preserve other gains while flour gives one tenth", () => {
   );
   assert.deepEqual(
     stages.map((s) => s.goal),
-    [20, 40, 100, 640, 4000, 25000],
+    [20, 100, 250, 1600, 10000, 62500],
   );
   const g = new Run();
   hit(g, "flour");
@@ -510,7 +511,7 @@ test("market includes every requested encounter and both rival classes", (t) => 
   for (let i = 0; i < 9; i++) {
     t.mock.method(Math, "random", () => (i + 0.5) / 9);
     const d = marketEncounter();
-    kinds.push(d.type === "rival" && d.size! >= 24 ? "giant" : d.type);
+    kinds.push(d.type === "rival" && d.size! >= 120 ? "giant" : d.type);
     t.mock.restoreAll();
   }
   assert.deepEqual(kinds.sort(), [
@@ -524,4 +525,55 @@ test("market includes every requested encounter and both rival classes", (t) => 
     "rock",
     "taiyaki",
   ]);
+});
+
+test("market encounters cover both inclusive size ranges independently of highway sizes", (t) => {
+  for (const [index, type, min, max] of [
+    [4, "rival", 18, 80],
+    [5, "rival", 120, 250],
+    [6, "taiyaki", 18, 80],
+  ] as const) {
+    for (const [roll, size] of [
+      [0, min],
+      [0.5, Math.floor((min + max + 1) / 2)],
+      [1 - Number.EPSILON, max],
+    ]) {
+      let first = true;
+      t.mock.method(Math, "random", () => {
+        if (first) {
+          first = false;
+          return (index + 0.5) / 9;
+        }
+        return roll;
+      });
+      const d = marketEncounter();
+      t.mock.restoreAll();
+      assert.equal(d.type, type);
+      assert.equal(d.size, size);
+    }
+  }
+});
+test("market model scale matches the player and the rolling radius", () => {
+  const g = marketRun(80);
+  assert.equal(g.scale, modelScale(80, 1));
+  assert.ok(modelScale(18, 1) < g.scale && g.scale < modelScale(120, 1));
+  assert.ok(modelScale(250, 1) < modelScale(250, 0));
+  const motion = rivalMotion(40, 100, 250, 1);
+  assert.ok(
+    Math.abs(
+      -motion.rotation * 0.8 * modelScale(250, 1) - 40 * rules.rivalSpeedRatio,
+    ) < 1e-9,
+  );
+});
+test("the market ends at 100 and carries excess size into the suburb", () => {
+  const g = marketRun(98);
+  hit(g, "stall");
+  assert.equal(g.stage, 1);
+  hit(g, "stall");
+  assert.equal(g.stage, 2);
+  assert.equal(g.stats.size, 100);
+  const overshoot = marketRun(99);
+  hit(overshoot, "rival", 80);
+  assert.equal(overshoot.stage, 2);
+  assert.equal(overshoot.stats.size, 115);
 });

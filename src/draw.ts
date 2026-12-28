@@ -7,7 +7,7 @@ import { highway } from "./highway.ts";
 import { offset } from "./terrain.ts";
 import { mesh, texture, pickup, dumpling, octopus, coat } from "./art.ts";
 import { worlds } from "./worlds.ts";
-import { rules, catX, rivalMotion, highwayScale, type Run } from "./game.ts";
+import { rules, catX, rivalMotion, modelScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
 const context = canvas.getContext("webgl2", { alpha: true, antialias: false });
 if (!context) {
@@ -216,6 +216,7 @@ export function draw(g: Run, menu: boolean, t: number) {
   const lift = g.airborne;
   ball.position.set(x, y + 0.8 * scale + 1.6 * lift, lift * 1.25);
   burst((g.blast?.x ?? 0) * 4.88, g.blast ? (g.time - g.blast.time) / 0.54 : 2);
+  const fishWidth = g.stage === 1 ? 0.68 : 1;
   const impact = g.impact;
   const flight = impact ? (g.time - impact.time) / 0.72 : 1;
   for (const model of Object.values(flying)) model.visible = false;
@@ -227,8 +228,9 @@ export function draw(g: Run, menu: boolean, t: number) {
     const radius =
       impact.type === "cat" || impact.type === "crow"
         ? 1
-        : highwayScale(impact.size);
+        : modelScale(impact.size, g.stage);
     launched.scale.setScalar(radius);
+    if (impact.type === "taiyaki") launched.scale.x *= fishWidth;
     launched.position.set(
       impact.x * 4.88 + impact.side * flight * 14,
       0.8 * radius + flight * (15 - 17 * flight),
@@ -297,7 +299,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     const hazard = g.isHazard(drop.type, drop.size);
     const motion =
       drop.type === "rival"
-        ? rivalMotion(g.distance, drop.z, drop.size!)
+        ? rivalMotion(g.distance, drop.z, drop.size!, g.stage)
         : null;
     const distance =
       motion?.ahead ??
@@ -366,7 +368,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     const rival = drop.type === "rival";
     const sized = rival || drop.type === "taiyaki";
     const factor = sized
-      ? highwayScale(drop.size!)
+      ? modelScale(drop.size!, g.stage)
       : g.stage && drop.type === g.level.previous.target
         ? 0.68
         : 1;
@@ -376,6 +378,7 @@ export function draw(g: Run, menu: boolean, t: number) {
       coat(obj, recipes[drop.recipe ?? "plain"]);
     }
     obj.scale.setScalar(factor * (1 - 0.72 * pull));
+    if (drop.type === "taiyaki") obj.scale.x *= fishWidth;
     if (!badges[i]) {
       badges[i] = new T.Sprite();
       scene.add(badges[i]);

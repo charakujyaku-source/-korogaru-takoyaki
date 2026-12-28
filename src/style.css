@@ -81,7 +81,8 @@ h1 {
     0 0.09em #22294b,
     0 0.13em #fff6ce;
 }
-span {
+h1 span {
+  font-size: min(1em, 15vw);
   display: block;
   color: #ffbd32;
 }

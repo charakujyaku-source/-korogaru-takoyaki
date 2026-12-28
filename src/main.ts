@@ -36,7 +36,7 @@ function screen(next: string) {
   keys.clear();
   touch = 0;
   document.body.classList.toggle("won", g.won);
-  el("small").textContent = g.won ? "BLACK HOLE" : "TAKOYAKI HIGHWAY";
+  el("small").textContent = g.won ? "BLACK HOLE" : "ROLLING TAKOYAKI PIPI";
   const playing = mode === "play";
   el("section").hidden = el("footer").hidden = playing;
   document.body.classList.toggle("playing", playing);
