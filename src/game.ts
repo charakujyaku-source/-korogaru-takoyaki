@@ -1,4 +1,4 @@
-import { displaySize, TakoyakiStats } from "./stats.ts";
+import { displaySize, gaugeScale, TakoyakiStats } from "./stats.ts";
 
 export const rules = {
   step: 1 / 60,
@@ -12,6 +12,9 @@ export const rules = {
   gapVariation: 0.35,
   laneJitter: 0.06,
   steer: 2.1,
+  boostSeconds: 3,
+  boostFactor: 1.55,
+  takoReach: 0.37,
   flash: 0.35,
   edge: 0.85,
   breachTime: 0.7,
@@ -93,6 +96,23 @@ export class Run {
   drops: Drop[] = [];
   stage = 0;
 
+  tokens: { x: number; z: number }[] = [];
+  boost = 0;
+  get charged() {
+    return (
+      this.stats.octopus >= gaugeScale.octopus &&
+      !this.boost &&
+      !this.ready &&
+      !this.collapsed &&
+      !this.won
+    );
+  }
+  dash() {
+    if (!this.charged) return false;
+    this.stats.octopus = 0;
+    this.boost = rules.boostSeconds;
+    return true;
+  }
   total = 0;
   breach = 0;
   won = false;
@@ -152,6 +172,7 @@ export class Run {
     return this.level.label + "を取り込む";
   }
   private advance() {
+    this.tokens = [];
     this.drops = [];
     this.x = 0;
     this.row = 0;
@@ -191,6 +212,9 @@ export class Run {
               }),
       });
     }
+    // A floating token lines up with the next safe pickup.
+    if (this.row % 2 === 0)
+      this.tokens.push({ x: (lane - 1) * 0.65 + jitter, z: this.next - 4.5 });
     this.row++;
     // Allow a full change of lanes at the fastest speed within this gap.
     const farEnd = this.next + this.level.gap * (1 + rules.gapVariation);
@@ -210,24 +234,38 @@ export class Run {
     const r = rules,
       dt = r.step;
     this.time += dt;
+    this.boost = Math.max(0, this.boost - dt);
+    const pace = this.boost ? r.boostFactor : 1;
     if (this.breach) {
       this.breach = Math.max(0, this.breach - dt);
       if (!this.breach) this.advance();
       return;
     }
     this.shield = Math.max(0, this.shield - dt);
-    this.x = Math.min(r.edge, Math.max(-r.edge, this.x + dir * dt * r.steer));
+    this.x = Math.min(
+      r.edge,
+      Math.max(-r.edge, this.x + dir * dt * r.steer * pace),
+    );
     if (this.ready && Math.abs(this.x) >= r.edge) {
       this.event = { x: this.x, time: this.time, type: "rail" };
       this.breach = r.breachTime;
       return;
     }
     const delta =
-      dt * Math.min(r.limit, r.speed + this.distance * r.acceleration);
+      dt * pace * Math.min(r.limit, r.speed + this.distance * r.acceleration);
     this.distance += delta;
     this.spin += delta / (0.81 * this.scale);
     if (this.ready) return;
     while (this.next < this.distance + 90) this.spawn();
+    while (this.tokens.length && this.tokens[0].z <= this.distance) {
+      const token = this.tokens.shift()!;
+      if (
+        Math.abs(token.x - this.x) < r.takoReach &&
+        this.stats.octopus < gaugeScale.octopus
+      ) {
+        this.stats.octopus++;
+      }
+    }
     while (this.drops.length && this.drops[0].z <= this.distance) {
       const d = this.drops.shift()!;
       const hitRadius = this.preparing
@@ -237,6 +275,7 @@ export class Run {
       if (Math.abs(d.x - this.x) > hitRadius) continue;
       // Resolve just one collision per row, even when radii overlap.
       this.drops = this.drops.filter((other) => other.z !== d.z);
+      if (this.boost && this.isHazard(d.type, d.size)) continue;
       if (d.type === "rival") {
         const rival = d.size!;
         const result = this.compareRival(rival);
@@ -270,6 +309,7 @@ export class Run {
       this.total++;
       this.event = { x: d.x, time: this.time, type: d.type };
       if (this.stats.size >= this.level.goal) {
+        this.tokens = [];
         this.drops = [];
         if (this.stage) this.advance();
       }

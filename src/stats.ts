@@ -7,7 +7,7 @@ export const ingredients = {
   planet: ["惑星", "#c89aff"],
 } as const;
 export type Ingredient = keyof typeof ingredients;
-export const gaugeScale = { octopus: 10 };
+export const gaugeScale = { octopus: 3 };
 export const displaySize = (n: number) => Number(n.toFixed(2));
 export const formatSize = (n: number) => displaySize(n) + "倍";
 

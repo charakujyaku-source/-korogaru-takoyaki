@@ -173,8 +173,8 @@ export function worlds(scene: T.Scene) {
       scene.fog = space
         ? null
         : new T.FogExp2(
-            ["#ffeed9", "#fff6cc", "#dd96ad", "#b6e8ff"][level],
-            0.018,
+            ["#c5e4ef", "#fff6cc", "#dd96ad", "#b6e8ff"][level],
+            level ? 0.018 : 0.012,
           );
     }
     suburb.visible = level === 1;

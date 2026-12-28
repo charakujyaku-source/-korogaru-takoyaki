@@ -2,7 +2,7 @@ import { earthY } from "./earth.ts";
 import * as T from "three";
 import { highway } from "./highway.ts";
 import { offset } from "./terrain.ts";
-import { mesh, texture, pickup, dumpling } from "./art.ts";
+import { mesh, texture, pickup, dumpling, octopus } from "./art.ts";
 import { worlds } from "./worlds.ts";
 import { rules, highwayScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
@@ -20,6 +20,24 @@ const sun = new T.DirectionalLight("#ffe0b2", 2.5);
 sun.position.set(-7, 10, 4);
 scene.add(sun, new T.HemisphereLight("#fffcff", "#c4b1ac", 1.72));
 const updateHighway = highway(scene);
+const tokens = [octopus()];
+const aura = mesh(
+  scene,
+  new T.SphereGeometry(1, 32, 20),
+  new T.MeshBasicMaterial({
+    color: "#ffbf29",
+    transparent: true,
+    opacity: 0.44,
+    side: T.BackSide,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  }),
+);
+const ring = mesh(
+  scene,
+  new T.TorusGeometry(1, 0.043, 8, 48),
+  new T.MeshBasicMaterial({ color: "#fff69d" }),
+);
 const ball = dumpling();
 scene.add(ball);
 const shade = new T.MeshBasicMaterial({
@@ -137,14 +155,20 @@ export function draw(g: Run, menu: boolean, t: number) {
   updateWorld(g, t, x, y);
   const scale = g.scale;
   const portrait = Math.max(1, 1.21 / camera.aspect);
+  const surge = Math.min(1, g.boost * 4, (rules.boostSeconds - g.boost) * 4);
+  const fov = 54 + surge * 9;
+  if (camera.fov !== fov) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
   const back = menu
     ? Math.max(5.6, 2.2 / camera.aspect)
-    : (6.8 + (scale - 1) * 4) * Math.sqrt(portrait);
-  const pitch = menu ? 0.14 : 0.32;
-  const framing = menu ? 0.118 : 0.19;
+    : (10.4 + (scale - 1) * 5) * Math.sqrt(portrait);
+  const pitch = menu ? 0.14 : g.stage >= 3 ? 0.26 : 0.085;
+  const framing = menu ? 0.118 : camera.aspect < 0.8 ? 0.135 : 0.215;
   const elevation = Math.tan(Math.atan(framing) + pitch) * back;
   camera.position.set(
-    menu ? 0 : x * Math.max(0.44, 1 - camera.aspect * 0.79),
+    menu ? 0 : x * Math.max(0.67, 1 - camera.aspect * 0.39),
     y + 0.8 * scale + elevation,
     back,
   );
@@ -163,6 +187,29 @@ export function draw(g: Run, menu: boolean, t: number) {
 
   contact.position.set(x + 0.07, y + 0.035, 0);
 
+  aura.visible = ring.visible = !!g.boost && !g.won && !g.collapsed;
+  aura.position.copy(ball.position);
+  aura.scale.setScalar(scale * (1 + 0.04 * Math.sin(g.time * 20)));
+  ring.position.copy(ball.position);
+  ring.scale.copy(aura.scale);
+  ring.rotation.set(0.6, g.time * 6, 0);
+  g.tokens.forEach((token, i) => {
+    const model = (tokens[i] ??= tokens[0].clone());
+    if (!model.parent) scene.add(model);
+    const ahead = token.z - g.distance;
+    const tx = token.x * 4.88 + (g.stage ? 0 : offset(g.distance, ahead));
+    model.visible = g.stage !== 3 || ahead < 39;
+    model.position.set(
+      tx,
+      (g.stage === 3 ? earthY(tx, ahead) : 0) +
+        1.1 +
+        0.15 * Math.sin(g.time * 5 + i),
+      -ahead,
+    );
+    model.rotation.y = 0.35 * Math.sin(g.time * 3 + i);
+  });
+  for (let i = g.tokens.length; i < tokens.length; i++)
+    tokens[i].visible = false;
   const count = {
     flour: 0,
     cone: 0,

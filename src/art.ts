@@ -137,6 +137,41 @@ export function dumpling() {
   ).rotation.z = Math.PI;
   return ball;
 }
+// An octopus with a raised brow, a siphon and eight curled feet.
+export function octopus() {
+  const body = new T.Group();
+  const red = mat("#ee3925", 32),
+    pink = mat("#ff9777"),
+    ink = mat("#342037");
+  const sphere = new T.SphereGeometry(1, 16, 12);
+  mesh(body, sphere, red).scale.set(0.53, 0.58, 0.5);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    mesh(
+      body,
+      sphere,
+      red,
+      0.42 * Math.cos(a),
+      -0.42,
+      0.42 * Math.sin(a),
+    ).scale.set(0.21, 0.17, 0.21);
+  }
+  for (const side of [-1, 1]) {
+    mesh(body, sphere, ink, side * 0.196, 0.08, 0.47).scale.set(
+      0.055,
+      0.096,
+      0.045,
+    );
+    mesh(body, sphere, pink, side * 0.33, -0.06, 0.388).scale.set(
+      0.083,
+      0.045,
+      0.037,
+    );
+  }
+  mesh(body, new T.TorusGeometry(0.116, 0.052, 8, 18), pink, 0, -0.12, 0.52);
+  mesh(body, sphere, ink, 0, -0.12, 0.51).scale.set(0.1, 0.1, 0.035);
+  return body;
+}
 export function pickup(type: string) {
   const group = new T.Group();
   if (type === "rock") {

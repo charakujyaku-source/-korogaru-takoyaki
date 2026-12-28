@@ -195,3 +195,44 @@ test("all stages vary pickup gaps and lanes within reachable bounds", (t) => {
     );
   }
 });
+
+test("octopus tokens charge one dash and do not change composition", () => {
+  const g = new Run();
+  const before = { ...g.stats.fractions };
+  assert.equal(g.dash(), false);
+  g.tokens = [{ x: 0.65, z: 0 }];
+  g.tick(0);
+  assert.equal(g.stats.octopus, 0);
+  for (let i = 0; i < 4; i++) {
+    g.tokens = [{ x: 0, z: g.distance }];
+    g.tick(0);
+  }
+  assert.equal(g.stats.octopus, 3);
+  assert.deepEqual(g.stats.fractions, before);
+  assert.equal(g.dash(), true);
+  assert.equal(g.stats.octopus, 0);
+  assert.equal(g.dash(), false);
+  const z = g.distance;
+  hit(g, "rock");
+  assert.ok(g.distance - z > rules.speed * rules.step * 1.5);
+  hit(g, "rival", 4.5);
+  assert.equal(g.stats.size, 1);
+  hit(g, "rival", 0.8);
+  assert.equal(g.stats.size, 1.8);
+  g.drops = [];
+  g.next = 1000;
+  for (let i = 0; i < rules.boostSeconds / rules.step; i++) g.tick(0);
+  assert.equal(g.boost, 0);
+  hit(g, "rock");
+  assert.equal(g.stats.size, 1.62);
+});
+test("dash passes locked targets without unlocking them", () => {
+  const g = new Run();
+  g.stage = 1;
+  g.stats.size = 5;
+  g.stats.octopus = 3;
+  assert.ok(g.dash());
+  hit(g, "house");
+  assert.equal(g.stats.size, 5);
+  assert.ok(g.preparing);
+});

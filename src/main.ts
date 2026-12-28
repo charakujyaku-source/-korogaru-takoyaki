@@ -4,6 +4,7 @@ import "./style.css";
 import { Run, rules } from "./game.ts";
 import { draw } from "./draw.ts";
 const el = (s: string) => document.querySelector<HTMLElement>(s)!;
+const dash = document.querySelector<HTMLButtonElement>("#dash")!;
 const start = el("#start"),
   mission = el("#mission"),
   pause = el("#pause"),
@@ -38,6 +39,8 @@ function screen(next: string) {
   el("small").textContent = g.won ? "BLACK HOLE" : "TAKOYAKI HIGHWAY";
   const playing = mode === "play";
   el("section").hidden = el("footer").hidden = playing;
+  document.body.classList.toggle("playing", playing);
+  dash.hidden = !playing;
   pause.hidden = mission.hidden = !playing;
   el("#stats").hidden = !playing;
   best.textContent = "BEST  " + record + " pt";
@@ -71,6 +74,10 @@ function launch() {
   beep(520);
 }
 start.onclick = launch;
+function activate() {
+  if (mode === "play" && g.dash()) beep(1120);
+}
+dash.onclick = activate;
 pause.onclick = () => screen("pause");
 
 el("#sound").onclick = () => {
@@ -94,6 +101,7 @@ addEventListener("keydown", (e) => {
     if (mode === "play") screen("pause");
     else if (mode === "pause") launch();
   } else if (e.code === "Space" && mode !== "play") launch();
+  else if (e.code === "Space" || e.code === "KeyB") activate();
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 addEventListener("blur", () => {
@@ -112,7 +120,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onlostpointercapture = () => (touch = 0);
 if (matchMedia("(pointer:coarse)").matches)
-  el("p").textContent = "画面の左右を長押しで移動　/　小麦粉で大きくなろう";
+  el("p").textContent = "左右長押しで移動　タコを集めてダッシュ";
 let last = performance.now(),
   acc = 0;
 function frame(now: number) {
@@ -122,12 +130,14 @@ function frame(now: number) {
     acc -= rules.step;
     if (mode !== "play") continue;
     const before = g.stats.size,
+      tako = g.stats.octopus,
       event = g.event;
     g.tick(
       touch ||
         Number(keys.has("KeyD") || keys.has("ArrowRight")) -
           Number(keys.has("KeyA") || keys.has("ArrowLeft")),
     );
+    if (tako < g.stats.octopus) beep(g.charged ? 1240 : 970);
     if (before !== g.stats.size || event !== g.event)
       beep(
         before > g.stats.size
@@ -148,7 +158,17 @@ function frame(now: number) {
   }
   if (mode === "play") {
     updateStats(g.stats, g.level.goal);
-    best.textContent = Math.floor(g.distance) + " m　" + g.score + " pt";
+    best.textContent = g.score + " pt";
+    best.dataset.distance = Math.floor(g.distance) + " m";
+    dash.disabled = !g.charged;
+    dash.textContent = g.boost
+      ? "加速 " + g.boost.toFixed(1) + "秒"
+      : g.charged
+        ? matchMedia("(pointer:coarse)").matches
+          ? "ダッシュ！"
+          : "Space で加速"
+        : "タコで加速";
+    document.body.classList.toggle("boosting", !!g.boost);
     const text =
       "0" + (g.stage + 1) + "　" + g.level.name + "　｜　" + g.objective;
     if (mission.textContent !== text) mission.textContent = text;

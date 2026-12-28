@@ -5,9 +5,9 @@ import { offset, turn, asphaltOffset, tileLength } from "./terrain.ts";
 const roadLength = 120;
 function asphalt() {
   const map = texture(1024, 1024, (c) => {
-    c.fillStyle = "#46505e";
+    c.fillStyle = "#515562";
     c.fillRect(0, 0, 1024, 1024);
-    for (let i = 0; i < 85000; i++) {
+    for (let i = 0; i < 34000; i++) {
       c.fillStyle = i % 2 ? "#14172036" : "#fff6e939";
       c.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
     }
@@ -95,23 +95,54 @@ export function highway(scene: T.Scene) {
     boxes.setMatrixAt(n, part.matrix);
     boxes.setColorAt(n++, new T.Color(color));
   }
-  // Towers stand below and beyond the elevated roadway.
-  const skyline = texture(128, 256, (c) => {
-    c.fillStyle = "#748ca0";
-    c.fillRect(0, 0, 128, 256);
-    for (let i = 0; i < 6; i++)
-      for (let j = 0; j < 18; j++) {
-        c.fillStyle = Math.random() < 0.15 ? "#ffe2a0" : "#bdd6e3";
-        c.fillRect(4 + 21 * i, 3 + j * 14, 15, 8);
-      }
-  });
-  const towers = new T.InstancedMesh(
-    new T.BoxGeometry(),
-    new T.MeshLambertMaterial({ map: skyline }),
+  // Roadside scenery recycles in 8 m strips, like the guardrail.
+  mesh(
+    root,
+    new T.PlaneGeometry(320, 210),
+    new T.MeshBasicMaterial({ color: "#85b449" }),
+    0,
+    -0.45,
+    -42,
+  ).rotation.x = -Math.PI / 2;
+  const crowns = new T.InstancedMesh(
+    new T.DodecahedronGeometry(1),
+    new T.MeshLambertMaterial({ flatShading: true }),
     64,
   );
-  towers.frustumCulled = false;
-  root.add(towers);
+  crowns.frustumCulled = false;
+  root.add(crowns);
+  const roof = new T.InstancedMesh(
+    new T.ConeGeometry(3.65, 1.85, 4),
+    new T.MeshLambertMaterial({ flatShading: true }),
+    32,
+  );
+  roof.frustumCulled = false;
+  root.add(roof);
+  for (let i = 0; i < 17; i++) {
+    const hill = mesh(
+      root,
+      new T.IcosahedronGeometry(1, 1),
+      new T.MeshBasicMaterial({ color: i % 2 ? "#579c94" : "#659ea6" }),
+      i * 13 - 104,
+      -3,
+      -75 + 6 * Math.sin(i),
+    );
+    hill.scale.set(18, 12 + 7 * Math.sin(i * 4) ** 2, 15);
+  }
+  for (let i = 0; i < 7; i++) {
+    const cloudMat = new T.MeshBasicMaterial({ color: "#fffdfa", fog: false });
+    for (let j = -1; j <= 1; j++) {
+      const cloud = mesh(
+        root,
+        new T.DodecahedronGeometry(1),
+        cloudMat,
+        i * 21 - 63 + j * 3.6,
+        13 + 4 * Math.sin(i * 2.4) + (j === 0 ? 1 : 0),
+        -58,
+      );
+      cloud.scale.set(4.1, j === 0 ? 2.6 : 1.4, 3);
+    }
+  }
   return (active: boolean, d: number) => {
     root.visible = active;
     if (!active) return;
@@ -123,6 +154,8 @@ export function highway(scene: T.Scene) {
     }
     vertices.needsUpdate = true;
     n = 0;
+    let trees = 0,
+      homes = 0;
     for (let i = 0; i < 2; i++) {
       const s = 36 + 60 * i - (d % 60),
         x = offset(d, s);
@@ -157,22 +190,44 @@ export function highway(scene: T.Scene) {
         block(x - side * 0.89, 7.8, -s, 1.9, 0.14, 0.14, "#536574");
         block(x - side * 1.74, 7.74, -s, 0.74, 0.19, 0.35, "#fff6c7");
       }
-      for (let i = 0; i < 32; i++) {
-        const s = i * 4 - 20 - (d % 4),
-          index = i + Math.floor(d / 4);
-        const h = 10 + 17 * Math.sin(index * 7.37 + side) ** 2;
-        part.position.set(
-          offset(d, s) + side * (20 + 13 * Math.sin(index * 3.28) ** 2),
-          h / 2 - 12,
-          -s,
-        );
-        part.scale.set(6, h, 4);
-        part.rotation.y = 0;
-        part.updateMatrix();
-        towers.setMatrixAt(i + (side > 0 ? 32 : 0), part.matrix);
+      for (let i = -3; i < 11; i++) {
+        const s = i * 8 - (d % 8),
+          index = i + Math.floor(d / 8);
+        const variation = Math.sin(index * 7.37 + side) ** 2;
+        const x = offset(d, s) + side * (10 + variation * 6);
+        if ((index + side) % 3 === 0) {
+          block(x, 0.98, -s, 5, 2.8, 4.55, "#fff1cd");
+          for (const dx of [-1.45, 1.45])
+            block(x + dx, 1.23, -s + 2.3, 1, 0.93, 0.09, "#5894a6");
+          block(x, 0.55, -s + 2.3, 0.97, 1.9, 0.1, "#78432a");
+          part.position.set(x, 3.3, -s);
+          part.rotation.y = Math.PI / 4;
+          part.scale.setScalar(1.12);
+          part.updateMatrix();
+          roof.setMatrixAt(homes, part.matrix);
+          roof.setColorAt(
+            homes++,
+            new T.Color(variation > 0.46 ? "#bc4a2a" : "#406481"),
+          );
+        } else {
+          block(x, 0.72, -s, 0.52, 2.3, 0.52, "#754932");
+          part.position.set(x, 2.5 + variation, -s);
+          part.scale.set(1.7, 1.65 + variation, 1.7);
+          part.updateMatrix();
+          crowns.setMatrixAt(trees, part.matrix);
+          crowns.setColorAt(
+            trees++,
+            new T.Color(variation > 0.5 ? "#3a873b" : "#639e2e"),
+          );
+        }
       }
     }
-    towers.instanceMatrix.needsUpdate = true;
+    crowns.count = trees;
+    roof.count = homes;
+    for (const batch of [crowns, roof]) {
+      batch.instanceMatrix.needsUpdate = true;
+      batch.instanceColor!.needsUpdate = true;
+    }
     boxes.count = n;
     boxes.instanceMatrix.needsUpdate = true;
     boxes.instanceColor!.needsUpdate = true;
