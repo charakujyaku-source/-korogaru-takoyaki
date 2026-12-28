@@ -38,6 +38,7 @@ export class TakoyakiStats {
       this.fractions[key] =
         (this.size * this.fractions[key] + gain * share) / size;
     }
-    this.size = size;
+    // Avoid missing an exact stage threshold after repeated 0.1 gains.
+    this.size = Number(size.toFixed(10));
   }
 }

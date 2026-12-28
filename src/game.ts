@@ -5,6 +5,7 @@ export const rules = {
   collapse: 0.5,
   rockLoss: 0.1,
   obstacleLoss: 0.2,
+  rivalSpeedRatio: 0.2,
   speed: 33,
   limit: 54,
   acceleration: 0.011,
@@ -22,13 +23,14 @@ export const rules = {
   edge: 0.85,
   breachTime: 0.7,
 };
+const sizePerMass = 0.1;
 const progression = [
   {
     name: "高速道路",
     target: "flour",
     label: "小麦粉",
-    gain: 0.5,
-    count: 8,
+    mass: 1,
+    count: 40,
     gap: 14,
     prep: 0,
   },
@@ -36,16 +38,16 @@ const progression = [
     name: "住宅街",
     target: "house",
     label: "家",
-    gain: 3,
+    mass: 30,
     count: 8,
     gap: 17,
-    prep: 4,
+    prep: 20,
   },
   {
     name: "大都市",
     target: "tower",
     label: "ビル",
-    gain: 18,
+    mass: 180,
     count: 8,
     gap: 20,
     prep: 4,
@@ -54,7 +56,7 @@ const progression = [
     name: "地球上",
     target: "mountain",
     label: "山",
-    gain: 100,
+    mass: 1000,
     count: 9,
     gap: 21,
     prep: 4,
@@ -63,7 +65,7 @@ const progression = [
     name: "宇宙",
     target: "planet",
     label: "惑星",
-    gain: 1000,
+    mass: 10000,
     count: 10,
     gap: 22,
     prep: 4,
@@ -73,9 +75,13 @@ const progression = [
 // Each stage starts at the previous goal. Keep all thresholds derived from the item gains.
 function buildStages() {
   let goal = 1;
-  return progression.map((level, i) => {
+  const levels = progression.map((item) => ({
+    ...item,
+    gain: item.mass * sizePerMass,
+  }));
+  return levels.map((level, i) => {
     const start = goal;
-    const previous = progression[Math.max(0, i - 1)];
+    const previous = levels[Math.max(0, i - 1)];
     const unlock = start + previous.gain * level.prep;
     goal = unlock + level.gain * level.count;
     return {
@@ -93,6 +99,14 @@ export type Kind =
   (typeof stages)[number]["target"] | "cone" | "rock" | "rival";
 export type Drop = { x: number; z: number; type: Kind; size?: number };
 export const highwayScale = (size: number) => Math.sqrt(size);
+// z is the meeting point. Both objects reach it on the same simulation tick.
+export function rivalMotion(distance: number, z: number, size: number) {
+  const travel = distance * rules.rivalSpeedRatio;
+  return {
+    ahead: (z - distance) * (1 - rules.rivalSpeedRatio),
+    rotation: -travel / (0.8 * highwayScale(size)),
+  };
+}
 export class Run {
   stats = new TakoyakiStats();
   x = 0;

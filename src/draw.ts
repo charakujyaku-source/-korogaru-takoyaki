@@ -4,7 +4,7 @@ import { highway } from "./highway.ts";
 import { offset } from "./terrain.ts";
 import { mesh, texture, pickup, dumpling, octopus } from "./art.ts";
 import { worlds } from "./worlds.ts";
-import { rules, highwayScale, type Run } from "./game.ts";
+import { rules, rivalMotion, highwayScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
 const context = canvas.getContext("webgl2", { alpha: true, antialias: false });
 if (!context) {
@@ -227,15 +227,19 @@ export function draw(g: Run, menu: boolean, t: number) {
     const obj = arr[j];
     if (!obj.parent) scene.add(obj);
     const hazard = g.isHazard(drop.type, drop.size);
-    const distance = drop.z - g.distance;
+    const motion =
+      drop.type === "rival"
+        ? rivalMotion(g.distance, drop.z, drop.size!)
+        : null;
+    const distance = motion?.ahead ?? drop.z - g.distance;
     obj.visible = g.stage !== 3 || distance < 39;
     obj.position.set(
       drop.x * 4.88 + (g.stage ? 0 : offset(g.distance, distance)),
       g.stage === 3 ? earthY(drop.x * 4.88, distance) + 0.07 : 0,
-      g.distance - drop.z,
+      -distance,
     );
     obj.rotation.set(
-      0,
+      motion?.rotation ?? 0,
       drop.type === "flour"
         ? 0.22 * Math.sin(g.time * 3)
         : drop.type === "planet"

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Run, rules, stages, type Kind } from "../src/game.ts";
+import { Run, rules, stages, rivalMotion, type Kind } from "../src/game.ts";
 test("steering and distance", () => {
   const g = new Run();
   for (let i = 0; i < 60; i++) g.tick(1);
@@ -16,9 +16,9 @@ test("rocks remove ten percent, damage persists and collapse stops motion", () =
   hit(g, "rock");
   assert.equal(g.stats.size, 0.9);
   hit(g, "flour");
-  assert.equal(g.stats.size, 1.4);
+  assert.equal(g.stats.size, 1);
   hit(g, "cone");
-  assert.ok(Math.abs(g.stats.size - 1.12) < 1e-8);
+  assert.ok(Math.abs(g.stats.size - 0.8) < 1e-8);
   for (let i = 0; i < 10; i++) hit(g, "rock");
   assert.ok(g.collapsed);
   const distance = g.distance;
@@ -48,12 +48,12 @@ test("composition tracks size-weighted absorption and retains proportions after 
   assert.equal(f.flour, 0.9);
   assert.equal(f.sauce, 0.1);
   hit(g, "flour");
-  assert.ok(Math.abs(f.flour - 1.4 / 1.5) < 1e-8);
+  assert.ok(Math.abs(f.flour - 1 / 1.1) < 1e-8);
   const mix = { ...f };
   hit(g, "rock");
   assert.deepEqual(f, mix);
-  hit(g, "rival", 1);
-  assert.ok(Math.abs(f.sauce - (0.09 + 0.1) / 2.35) < 1e-8);
+  hit(g, "rival", 0.8);
+  assert.ok(Math.abs(f.sauce - (0.09 + 0.08) / 1.79) < 1e-8);
   g.stats.absorb("mountain", 100);
   assert.ok(Math.abs(Object.values(f).reduce((a, b) => a + b) - 1) < 1e-8);
 });
@@ -79,7 +79,10 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
       g.x = 0;
       g.drops = [{ x: 0, z: g.distance, type: level.target }];
       g.tick(0);
-      assert.equal(g.stats.size, level.unlock + (i + 1) * level.gain);
+      assert.equal(
+        g.stats.size,
+        Number((level.unlock + (i + 1) * level.gain).toFixed(10)),
+      );
     }
     if (stage === 0) {
       assert.equal(g.ready, true);
@@ -88,7 +91,7 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
     }
   }
   assert.equal(g.won, true);
-  assert.equal(g.total, 59);
+  assert.equal(g.total, 107);
   assert.equal(g.stats.size, 11559);
   const end = g.distance;
   g.tick(1);
@@ -97,7 +100,7 @@ test("guardrail requires size and steering, then houses, towers, mountains and p
 test("generated courses can be completed by steering toward targets", () => {
   for (let attempt = 0; attempt < 20; attempt++) {
     const g = new Run();
-    for (let i = 0; i < 9000 && !g.won; i++) {
+    for (let i = 0; i < 15000 && !g.won; i++) {
       const target = g.ready
         ? 1
         : (g.drops.find((d) => !g.isHazard(d.type, d.size))?.x ?? 0);
@@ -142,7 +145,7 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     g.distance = danger.z;
     g.tick(0);
     assert.equal(g.stats.size, g.level.start * 0.8);
-    for (let i = 0; i < 20 && g.preparing; i++) {
+    for (let i = 0; i < 40 && g.preparing; i++) {
       const next = g.drops[0];
       g.distance = next.z;
       g.x = next.x;
@@ -252,4 +255,31 @@ test("triple base speed with a lower average pickup rate across all stages", () 
       Math.abs(rules.limit / stage.gap - (0.8 * 18) / oldGaps[i]) < 1e-9,
     );
   }
+});
+
+test("mass units preserve other gains while flour gives one tenth", () => {
+  assert.deepEqual(
+    stages.map((s) => s.mass),
+    [1, 30, 180, 1000, 10000],
+  );
+  assert.deepEqual(
+    stages.map((s) => s.gain),
+    [0.1, 3, 18, 100, 1000],
+  );
+  assert.deepEqual(
+    stages.map((s) => s.goal),
+    [5, 31, 187, 1159, 11559],
+  );
+  const g = new Run();
+  hit(g, "flour");
+  assert.equal(g.stats.size, 1.1);
+});
+test("rivals roll forward with radius-dependent spin and meet at the collision point", () => {
+  const a = rivalMotion(0, 100, 1),
+    b = rivalMotion(40, 100, 1);
+  const travel = 40 + b.ahead - a.ahead;
+  assert.ok(travel > 0 && b.ahead < a.ahead);
+  assert.equal(-b.rotation * 0.8, travel);
+  assert.equal(rivalMotion(40, 100, 4).rotation, b.rotation / 2);
+  assert.equal(rivalMotion(100, 100, 1).ahead, 0);
 });
