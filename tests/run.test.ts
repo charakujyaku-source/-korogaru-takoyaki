@@ -641,13 +641,15 @@ test("half melon transforms, dilution reverts and melon collision ends even a da
   assert.equal(g.drops.length, 0);
 });
 
-test("suburb draws five encounters with inclusive size limits", (t) => {
+test("suburb draws seven encounters with inclusive size limits", (t) => {
   for (const [i, type, min, max] of [
     [0, "rival", 90, 220],
     [1, "rival", 240, 300],
     [2, "taiyaki", 90, 220],
     [3, "melon", undefined, undefined],
     [4, "bomb", undefined, undefined],
+    [5, "lion", undefined, undefined],
+    [6, "dump", undefined, undefined],
   ] as const) {
     for (const [roll, expected] of [
       [0, min],
@@ -657,7 +659,7 @@ test("suburb draws five encounters with inclusive size limits", (t) => {
       t.mock.method(Math, "random", () => {
         if (!first) return roll;
         first = false;
-        return (i + 0.5) / 5;
+        return (i + 0.5) / 7;
       });
       const drop = suburbEncounter();
       t.mock.restoreAll();
@@ -679,5 +681,41 @@ test("suburb rivals appear before and after unlocking houses, using the player s
     assert.ok(modelScale(90, 2) < g.scale && g.scale < modelScale(240, 2));
     hit(g, "rival", size);
     assert.equal(g.objective, "引き分け");
+  }
+});
+test("houses always add 30 mass of wood including in the city", () => {
+  for (const stage of [2, 3]) {
+    const g = new Run();
+    g.stage = stage;
+    const size = (g.stats.size = g.level.unlock);
+    hit(g, "house");
+    assert.equal(g.stats.size, size + 3);
+    assert.equal(g.stats.fractions.wood, 3 / (size + 3));
+  }
+});
+test("lions repel at 135 without absorption and trucks give 90 iron at 150", () => {
+  for (const [kind, limit] of [
+    ["lion", 135],
+    ["dump", 150],
+  ] as const) {
+    const g = new Run();
+    g.stage = 2;
+    g.next = 10000;
+    g.stats.size = limit - 1;
+    assert.ok(g.isHazard(kind));
+    hit(g, kind);
+    assert.equal(g.stats.size, (limit - 1) * 0.8);
+    g.stats.size = limit;
+    assert.ok(!g.isHazard(kind));
+    const before = { ...g.stats.fractions };
+    hit(g, kind);
+    if (kind === "lion") {
+      assert.equal(g.impact?.outcome, "eject");
+      assert.equal(g.stats.size, 135);
+      assert.deepEqual(g.stats.fractions, before);
+    } else {
+      assert.equal(g.stats.size, 159);
+      assert.equal(g.stats.fractions.iron, 9 / 159);
+    }
   }
 });

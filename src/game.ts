@@ -17,6 +17,7 @@ export const rules = {
   knockbackTime: 0.42,
   rivalSpeedRatio: 0.2,
   carSpeedRatio: 0.38,
+  lion: { repel: 135 },
   cat: { mass: 6, unlock: 6 },
   bomb: { unlock: 32, mass: 4 },
   crow: { repel: 28, unlock: 35, mass: 6 },
@@ -51,6 +52,7 @@ export const rules = {
 
 export const breakables = {
   melon: { mass: 28, unlock: 50, ingredient: "melon" },
+  dump: { mass: 90, unlock: 150, ingredient: "iron" },
   car: { mass: 18, unlock: 25, ingredient: "iron" },
   cone: { mass: 2, unlock: 2, ingredient: "plastic" },
   rock: { mass: 2.5, unlock: 5, ingredient: "stone" },
@@ -144,6 +146,8 @@ export type Kind =
   | "cone"
   | "rock"
   | "rival"
+  | "dump"
+  | "lion"
   | "car"
   | "cat"
   | "taiyaki";
@@ -202,7 +206,17 @@ export function marketEncounter(): Omit<Drop, "x" | "z"> {
   return districtDrop(type, rules.marketSize, rules.marketGiantSize);
 }
 export function suburbEncounter() {
-  const type = pick(["rival", "giant", "taiyaki", "melon", "bomb"] as const);
+  const type = pick([
+    "rival",
+    "giant",
+    "taiyaki",
+    "melon",
+    "bomb",
+    "lion",
+    "dump",
+  ] as const);
+  if (type === "lion")
+    return { type, direction: Math.random() < 0.5 ? -1 : 1 } as const;
   return districtDrop(type, rules.suburbSize, rules.suburbGiantSize);
 }
 function districtDrop(
@@ -266,7 +280,7 @@ export class Run {
   }
   impact: {
     outcome: ReturnType<typeof rivalOutcome>;
-    type: "rival" | "taiyaki" | "cat" | "crow";
+    type: "rival" | "taiyaki" | "cat" | "crow" | "lion";
     time: number;
     side: number;
     x: number;
@@ -350,8 +364,9 @@ export class Run {
     if (type === "aunt") return true;
     if (type === "bomb") return player < rules.bomb.unlock;
     if (type === "crow") return player < rules.crow.repel;
+    if (type === "lion") return player < rules.lion.repel;
     if (type === "cat") return player < rules.cat.unlock;
-    if (type === "rock" || type === "cone" || type === "car")
+    if (type === "rock" || type === "cone" || type === "car" || type === "dump")
       return player < breakables[type].unlock;
     if (type === "rival" || type === "taiyaki") return size > player;
     return (
@@ -619,6 +634,7 @@ export class Run {
           );
       }
       if (
+        (d.type === "lion" && effective >= r.lion.repel) ||
         (d.type === "cat" && effective >= r.cat.unlock) ||
         (d.type === "crow" &&
           effective >= r.crow.repel &&
@@ -629,10 +645,14 @@ export class Run {
           outcome: "eject",
           side: d.direction ?? (Math.sign(d.x) || 1),
           x: d.x,
-          size: r.cat.mass * sizePerMass,
+          size: d.type === "lion" ? 0 : r[d.type].mass * sizePerMass,
           time: this.time,
           recipe: "plain",
         };
+        if (d.type === "lion")
+          this.notify(
+            (usePowder ? "火薬 −1　" : "") + "ライオンを跳ね返した！",
+          );
         if (d.type === "crow")
           this.notify((usePowder ? "火薬 −1　" : "") + "カラスを跳ね返した！");
         this.event = null;
@@ -683,7 +703,11 @@ export class Run {
           rival * (outcome === "crush" ? r.crushShare : r.ejectShare),
           d.recipe,
         );
-      } else if (d.type === "cat" || this.isHazard(d.type, d.size, effective)) {
+      } else if (
+        d.type === "cat" ||
+        d.type === "lion" ||
+        this.isHazard(d.type, d.size, effective)
+      ) {
         this.stats.size *=
           1 - (d.type === "rock" ? r.rockLoss : r.obstacleLoss);
         this.shield = r.flash;
@@ -694,7 +718,12 @@ export class Run {
           r[d.type].mass * sizePerMass,
         );
         if (d.type === "crow") this.notify("カラスを吸収！");
-      } else if (d.type === "cone" || d.type === "rock" || d.type === "car") {
+      } else if (
+        d.type === "cone" ||
+        d.type === "rock" ||
+        d.type === "car" ||
+        d.type === "dump"
+      ) {
         const item = breakables[d.type];
         this.stats.absorb(item.ingredient, item.mass * sizePerMass);
       } else {
@@ -702,7 +731,7 @@ export class Run {
           d.type === this.level.previous.target
             ? this.level.previous
             : this.level;
-        this.stats.absorb(d.type, item.gain);
+        this.stats.absorb(d.type === "house" ? "wood" : d.type, item.gain);
       }
       this.total++;
       if (

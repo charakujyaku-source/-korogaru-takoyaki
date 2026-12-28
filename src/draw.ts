@@ -1,5 +1,5 @@
 import { aunt, bomb, crow, explosion } from "./market.ts";
-import { car, cat, taiyaki } from "./traffic.ts";
+import { car, dumpTruck, cat, taiyaki } from "./traffic.ts";
 import { recipes } from "./stats.ts";
 import { earthY } from "./earth.ts";
 import * as T from "three";
@@ -62,6 +62,7 @@ const burst = explosion(scene);
 const flying = {
   crow: crow(),
   rival: ball.clone(),
+  lion: cat(true),
   cat: cat(),
   taiyaki: taiyaki(),
 };
@@ -90,6 +91,8 @@ const pool = {
   aunt: [aunt()],
   crow: [crow()],
   bomb: [bomb()],
+  dump: [dumpTruck()],
+  lion: [cat(true)],
   car: [car()],
   cat: [cat()],
   taiyaki: [taiyaki()],
@@ -133,6 +136,8 @@ const tops = {
   aunt: 2.9,
   bomb: 2,
   crow: 0.7,
+  dump: 2.85,
+  lion: 2.15,
   car: 1.9,
   cat: 1.45,
   taiyaki: 1.65,
@@ -238,9 +243,11 @@ export function draw(g: Run, menu: boolean, t: number) {
   if (launched.visible && impact) {
     if (impact.type === "rival") coat(launched, recipes[impact.recipe]);
     const radius =
-      impact.type === "cat" || impact.type === "crow"
-        ? 1
-        : modelScale(impact.size, g.stage);
+      impact.type === "lion"
+        ? 1.45
+        : impact.type === "cat" || impact.type === "crow"
+          ? 1
+          : modelScale(impact.size, g.stage);
     launched.scale.setScalar(radius);
     if (impact.type === "taiyaki") launched.scale.x *= fishWidth;
     launched.position.set(
@@ -297,6 +304,8 @@ export function draw(g: Run, menu: boolean, t: number) {
     aunt: 0,
     crow: 0,
     bomb: 0,
+    dump: 0,
+    lion: 0,
     car: 0,
     cat: 0,
     taiyaki: 0,
@@ -321,11 +330,12 @@ export function draw(g: Run, menu: boolean, t: number) {
       drop.type === "rival"
         ? rivalMotion(g.distance, drop.z, drop.size!, g.stage)
         : null;
+    const vehicle = drop.type === "car" || drop.type === "dump";
+    const crossing = drop.type === "cat" || drop.type === "lion";
     const distance =
       motion?.ahead ??
-      (drop.z - g.distance) *
-        (drop.type === "car" ? 1 - rules.carSpeedRatio : 1);
-    const lane = drop.type === "cat" ? catX(drop, distance) : drop.x;
+      (drop.z - g.distance) * (vehicle ? 1 - rules.carSpeedRatio : 1);
+    const lane = crossing ? catX(drop, distance) : drop.x;
     obj.visible = (!g.onEarth || distance < 39) && Math.abs(lane) < 1.14;
     obj.position.set(
       lane * 4.88 + (g.stage ? 0 : offset(g.distance, distance)),
@@ -341,12 +351,13 @@ export function draw(g: Run, menu: boolean, t: number) {
           : 0,
       0,
     );
-    if (drop.type === "car") {
+    if (vehicle) {
       for (const wheel of obj.children)
         if (wheel.name === "wheel")
-          wheel.rotation.x = (-g.distance * rules.carSpeedRatio) / 0.39;
+          wheel.rotation.x =
+            (-g.distance * rules.carSpeedRatio) / wheel.position.y;
     }
-    if (drop.type === "cat") {
+    if (crossing) {
       obj.rotation.y = (drop.direction ?? 1) < 0 ? Math.PI : 0;
       obj.position.y = 0.12 * Math.abs(Math.sin(g.time * 13));
       for (const leg of obj.children)
@@ -389,9 +400,11 @@ export function draw(g: Run, menu: boolean, t: number) {
     const sized = rival || drop.type === "taiyaki";
     const factor = sized
       ? modelScale(drop.size!, g.stage)
-      : g.stage && drop.type === g.level.previous.target
-        ? 0.68
-        : 1;
+      : drop.type === "lion"
+        ? 1.45
+        : g.stage && drop.type === g.level.previous.target
+          ? 0.68
+          : 1;
     if (drop.type === "melon") {
       obj.position.y = 0.8;
       obj.rotation.y = 0.16 * Math.sin(g.time * 2);
@@ -417,7 +430,8 @@ export function draw(g: Run, menu: boolean, t: number) {
       ? rivalBadge(drop.size!, g.compareRival(drop.size!))
       : hazard
         ? warning
-        : drop.type === "crow" && g.stats.size < rules.crow.unlock
+        : drop.type === "lion" ||
+            (drop.type === "crow" && g.stats.size < rules.crow.unlock)
           ? bounce
           : food;
     badge.position.copy(obj.position);
@@ -429,8 +443,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     else if (drop.type === "melon") badge.position.y = 2.4;
     else if (drop.type === "rock" || drop.type === "cone")
       badge.position.y = 2.25;
-    else if (drop.type === "car" || drop.type === "cat")
-      badge.position.y = tops[drop.type] + 0.8;
+    else if (vehicle || crossing) badge.position.y = tops[drop.type] + 0.8;
     else if (
       drop.type === "aunt" ||
       drop.type === "crow" ||
@@ -457,6 +470,8 @@ export function draw(g: Run, menu: boolean, t: number) {
     "aunt",
     "crow",
     "bomb",
+    "lion",
+    "dump",
     "cat",
     "car",
     "taiyaki",
