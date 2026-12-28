@@ -9,6 +9,7 @@ import {
   catX,
   highwayEncounter,
   marketEncounter,
+  suburbEncounter,
   breakables,
   rivalMotion,
   type Kind,
@@ -638,4 +639,45 @@ test("half melon transforms, dilution reverts and melon collision ends even a da
   hit(g, "melon");
   assert.ok(g.vanished && g.collapsed);
   assert.equal(g.drops.length, 0);
+});
+
+test("suburb draws five encounters with inclusive size limits", (t) => {
+  for (const [i, type, min, max] of [
+    [0, "rival", 90, 220],
+    [1, "rival", 240, 300],
+    [2, "taiyaki", 90, 220],
+    [3, "melon", undefined, undefined],
+    [4, "bomb", undefined, undefined],
+  ] as const) {
+    for (const [roll, expected] of [
+      [0, min],
+      [0.99999, max],
+    ] as const) {
+      let first = true;
+      t.mock.method(Math, "random", () => {
+        if (!first) return roll;
+        first = false;
+        return (i + 0.5) / 5;
+      });
+      const drop = suburbEncounter();
+      t.mock.restoreAll();
+      assert.equal(drop.type, type);
+      assert.equal(drop.size, expected);
+    }
+  }
+});
+test("suburb rivals appear before and after unlocking houses, using the player scale", (t) => {
+  t.mock.method(Math, "random", () => 0.1);
+  for (const size of [100, 180]) {
+    const g = new Run();
+    g.stage = 2;
+    g.stats.size = size;
+    g.next = 10;
+    g.tick(0);
+    assert.ok(g.drops.some((d) => d.type === "rival" && d.size === 103));
+    assert.equal(modelScale(size, 2), g.scale);
+    assert.ok(modelScale(90, 2) < g.scale && g.scale < modelScale(240, 2));
+    hit(g, "rival", size);
+    assert.equal(g.objective, "引き分け");
+  }
 });

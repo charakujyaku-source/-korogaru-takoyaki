@@ -25,6 +25,8 @@ export const rules = {
   previousChance: 0.4,
   scatter: { range: 0.74, offset: 15, variableGap: 0.48, tokenChance: 0.5 },
   stuckSpeed: 0.25,
+  suburbSize: { min: 90, max: 220 },
+  suburbGiantSize: { min: 240, max: 300 },
   marketSize: { min: 18, max: 80 },
   marketGiantSize: { min: 120, max: 250 },
   giantSizes: [24, 27, 30],
@@ -197,15 +199,24 @@ export function marketEncounter(): Omit<Drop, "x" | "z"> {
     "cone",
     "melon",
   ] as const);
+  return districtDrop(type, rules.marketSize, rules.marketGiantSize);
+}
+export function suburbEncounter() {
+  const type = pick(["rival", "giant", "taiyaki", "melon", "bomb"] as const);
+  return districtDrop(type, rules.suburbSize, rules.suburbGiantSize);
+}
+function districtDrop(
+  type: Kind | "giant",
+  normal: typeof rules.marketSize,
+  giant: typeof rules.marketGiantSize,
+): Omit<Drop, "x" | "z"> {
   if (type === "rival" || type === "giant")
     return {
       type: "rival",
-      size: randomSize(
-        type === "giant" ? rules.marketGiantSize : rules.marketSize,
-      ),
+      size: randomSize(type === "giant" ? giant : normal),
       recipe: pick(recipeNames),
     };
-  if (type === "taiyaki") return { type, size: randomSize(rules.marketSize) };
+  if (type === "taiyaki") return { type, size: randomSize(normal) };
   return { type };
 }
 // The encounter point is fixed so that a moving obstacle cannot block the safe lane.
@@ -213,9 +224,15 @@ export function catX(drop: Drop, ahead: number) {
   return drop.x - ((drop.direction ?? 1) * ahead) / 25;
 }
 export const highwayScale = (size: number) => 0.52 * Math.sqrt(size);
-// Use one radius scale for the market's player and rivals, even above 100x.
+// Apply the same scale to the player and rivals within each district.
 export function modelScale(size: number, stage: number) {
-  return stage === 1 ? Math.cbrt(size / stages[1].start) : highwayScale(size);
+  if (!stage) return highwayScale(size);
+  const { start, goal } = stages[stage];
+  if (stage === 1) return Math.cbrt(size / start);
+  return (
+    Math.min(1, size / start) +
+    Math.max(0, (size - start) / (goal - start)) * 0.85
+  );
 }
 // z is the meeting point. Both objects reach it on the same simulation tick.
 export function rivalMotion(
@@ -348,9 +365,11 @@ export class Run {
     return this.level.target === "planet";
   }
   get scale() {
-    if (this.stage <= 1) return modelScale(this.stats.size, this.stage);
-    return (
-      Math.min(1, this.stats.size / this.level.start) + this.progress * 0.85
+    return modelScale(
+      this.stage > 1
+        ? Math.min(this.stats.size, this.level.goal)
+        : this.stats.size,
+      this.stage,
     );
   }
   get objective() {
@@ -359,7 +378,7 @@ export class Run {
     if (
       this.impact &&
       this.time - this.impact.time < 0.85 &&
-      this.stage <= 1 &&
+      this.stage <= 2 &&
       !this.breach &&
       !this.ready
     ) {
@@ -414,6 +433,7 @@ export class Run {
         type: this.preparing ? this.level.target : this.level.previous.target,
       });
     if (!first && this.stage === 1) extras.push(marketEncounter());
+    if (!first && this.stage === 2) extras.push(suburbEncounter());
     if (extras.length === 2 && Math.random() < 0.5) extras.reverse();
     // Offset secondary items along the road and keep the approach to the main pickup clear.
     let priorX = 0;

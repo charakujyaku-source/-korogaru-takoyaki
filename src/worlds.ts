@@ -109,19 +109,6 @@ function district(high: boolean, market = false) {
         block(side * 7.3, 6.45, z, 1.25, 0.45, 8, "#553331");
         mesh(district, board, signs[index], side * 7.4, 5, z).rotation.y =
           (-side * Math.PI) / 2;
-        if (side === 1 && i % 2 === 0) {
-          block(0, 6.25, z, 14.8, 0.05, 0.05, "#3c2734");
-          for (let k = -4; k <= 4; k++)
-            block(
-              k * 1.45,
-              5.89,
-              z,
-              0.52,
-              0.73,
-              0.5,
-              k % 2 ? "#fff4ad" : "#fa3824",
-            );
-        }
         continue;
       }
       const h = high ? 6 + Math.random() * 13 : 2 + Math.random() * 2;

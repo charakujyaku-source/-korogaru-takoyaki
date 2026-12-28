@@ -228,13 +228,13 @@ export function draw(g: Run, menu: boolean, t: number) {
   const lift = g.airborne;
   ball.position.set(x, y + 0.8 * scale + 1.6 * lift, lift * 1.25);
   burst((g.blast?.x ?? 0) * 4.88, g.blast ? (g.time - g.blast.time) / 0.54 : 2);
-  const fishWidth = g.stage === 1 ? 0.68 : 1;
+  const fishWidth = g.stage === 1 || g.stage === 2 ? 0.68 : 1;
   const impact = g.impact;
   const flight = impact ? (g.time - impact.time) / 0.72 : 1;
   for (const model of Object.values(flying)) model.visible = false;
   const launched = flying[impact?.type ?? "rival"];
   launched.visible =
-    impact?.outcome === "eject" && flight < 1 && g.stage <= 1 && !g.collapsed;
+    impact?.outcome === "eject" && flight < 1 && g.stage <= 2 && !g.collapsed;
   if (launched.visible && impact) {
     if (impact.type === "rival") coat(launched, recipes[impact.recipe]);
     const radius =
