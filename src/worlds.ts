@@ -318,7 +318,7 @@ export function worlds(scene: T.Scene) {
     if (g.collapsed) {
       collapseAt ??= t;
       const age = Math.min(1, (t - collapseAt) / 0.95);
-      debris.visible = age < 1;
+      debris.visible = !g.vanished && age < 1;
       for (let i = 0; i < 24; i++) {
         const a = i * 2.4;
         part.position.set(

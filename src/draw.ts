@@ -5,7 +5,15 @@ import { earthY } from "./earth.ts";
 import * as T from "three";
 import { highway } from "./highway.ts";
 import { offset } from "./terrain.ts";
-import { mesh, texture, pickup, dumpling, octopus, coat } from "./art.ts";
+import {
+  watermelon,
+  mesh,
+  texture,
+  pickup,
+  dumpling,
+  octopus,
+  coat,
+} from "./art.ts";
 import { worlds } from "./worlds.ts";
 import { rules, catX, rivalMotion, modelScale, type Run } from "./game.ts";
 const canvas = document.querySelector("canvas")!;
@@ -48,6 +56,8 @@ const toothpick = mesh(
 );
 toothpick.rotation.z = 2.55;
 const ball = dumpling();
+const melonBall = watermelon();
+scene.add(melonBall);
 const burst = explosion(scene);
 const flying = {
   crow: crow(),
@@ -76,6 +86,7 @@ function shadow() {
 const contact = shadow();
 const updateWorld = worlds(scene);
 const pool = {
+  melon: [melonBall.clone()],
   aunt: [aunt()],
   crow: [crow()],
   bomb: [bomb()],
@@ -118,6 +129,7 @@ const warning = badgeMaterial(true),
   food = badgeMaterial(false),
   bounce = badgeMaterial(false, true);
 const tops = {
+  melon: 2.1,
   aunt: 2.9,
   bomb: 2,
   crow: 0.7,
@@ -248,6 +260,13 @@ export function draw(g: Run, menu: boolean, t: number) {
   ball.visible =
     !g.won && !g.collapsed && (!g.shield || Math.floor(t * 9) % 2 === 0);
 
+  melonBall.visible = g.stats.isMelon && !g.collapsed && !g.won;
+  if (melonBall.visible) {
+    ball.visible = false;
+    melonBall.position.copy(ball.position);
+    melonBall.rotation.copy(ball.rotation);
+    melonBall.scale.copy(ball.scale);
+  }
   contact.position.set(x + 0.07, y + 0.035, 0);
 
   aura.visible = ring.visible = !!g.boost && !g.won && !g.collapsed;
@@ -274,6 +293,7 @@ export function draw(g: Run, menu: boolean, t: number) {
   for (let i = g.tokens.length; i < tokens.length; i++)
     tokens[i].visible = false;
   const count = {
+    melon: 0,
     aunt: 0,
     crow: 0,
     bomb: 0,
@@ -372,6 +392,10 @@ export function draw(g: Run, menu: boolean, t: number) {
       : g.stage && drop.type === g.level.previous.target
         ? 0.68
         : 1;
+    if (drop.type === "melon") {
+      obj.position.y = 0.8;
+      obj.rotation.y = 0.16 * Math.sin(g.time * 2);
+    }
     if (drop.type === "taiyaki") obj.position.y = 0.88 * factor;
     if (rival) {
       obj.position.y = 0.8 * factor;
@@ -402,6 +426,7 @@ export function draw(g: Run, menu: boolean, t: number) {
       : tops[drop.type] * factor + 0.67;
     if (sized)
       badge.position.y = 1.6 * factor + Math.max(0.74, distance * 0.033);
+    else if (drop.type === "melon") badge.position.y = 2.4;
     else if (drop.type === "rock" || drop.type === "cone")
       badge.position.y = 2.25;
     else if (drop.type === "car" || drop.type === "cat")
@@ -428,6 +453,7 @@ export function draw(g: Run, menu: boolean, t: number) {
     );
   });
   for (const type of [
+    "melon",
     "aunt",
     "crow",
     "bomb",

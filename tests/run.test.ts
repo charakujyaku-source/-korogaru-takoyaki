@@ -134,6 +134,11 @@ test("generated courses can be completed by steering toward targets", () => {
   for (let attempt = 0; attempt < 20; attempt++) {
     const g = new Run();
     for (let i = 0; i < 75000 && !g.won; i++) {
+      // Hold the line while staggered secondary objects pass.
+      if (g.stage && g.drops.length && !g.drops[0].primary) {
+        g.tick(0);
+        continue;
+      }
       const target = g.ready
         ? 1
         : (g.drops.find((d) => !g.isHazard(d.type, d.size))?.x ?? 0);
@@ -179,6 +184,8 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     g.tick(0);
     assert.equal(g.stats.size, g.level.start * 0.8);
     for (let i = 0; i < 100 && g.preparing; i++) {
+      for (let n = 0; n < 500 && !g.drops[0]?.primary; n++) g.tick(0);
+      assert.ok(g.drops[0]?.primary);
       const next = g.drops[0];
       g.distance = next.z;
       g.x = next.x;
@@ -188,6 +195,8 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     assert.ok(g.drops.some((d) => d.type === food.type));
     const next = g.drops.find((d) => d.type === danger.type)!;
     assert.ok(next && !g.isHazard(next.type));
+    for (let n = 0; n < 500 && g.drops[0] !== next; n++) g.tick(0);
+    assert.equal(g.drops[0], next);
     g.distance = next.z;
     g.x = next.x;
     g.tick(0);
@@ -508,8 +517,8 @@ test("previous targets spawn after unlock with their own mass", (t) => {
 });
 test("market includes every requested encounter and both rival classes", (t) => {
   const kinds = [];
-  for (let i = 0; i < 9; i++) {
-    t.mock.method(Math, "random", () => (i + 0.5) / 9);
+  for (let i = 0; i < 10; i++) {
+    t.mock.method(Math, "random", () => (i + 0.5) / 10);
     const d = marketEncounter();
     kinds.push(d.type === "rival" && d.size! >= 120 ? "giant" : d.type);
     t.mock.restoreAll();
@@ -521,6 +530,7 @@ test("market includes every requested encounter and both rival classes", (t) => 
     "cone",
     "crow",
     "giant",
+    "melon",
     "rival",
     "rock",
     "taiyaki",
@@ -542,7 +552,7 @@ test("market encounters cover both inclusive size ranges independently of highwa
       t.mock.method(Math, "random", () => {
         if (first) {
           first = false;
-          return (index + 0.5) / 9;
+          return (index + 0.5) / 10;
         }
         return roll;
       });
@@ -576,4 +586,56 @@ test("the market ends at 100 and carries excess size into the suburb", () => {
   hit(overshoot, "rival", 80);
   assert.equal(overshoot.stage, 2);
   assert.equal(overshoot.stats.size, 115);
+});
+
+test("later stages stagger secondary items and leave room to steer", (t) => {
+  t.mock.method(Math, "random", () => 0.4);
+  for (let stage = 1; stage < stages.length; stage++) {
+    const g = new Run();
+    g.stage = stage;
+    g.stats.size = g.level.start;
+    g.next = 10;
+    g.tick(0);
+    const main = g.drops.filter((d) => d.primary)[1];
+    const extra = g.drops.find((d) => d.z > main.z)!;
+    assert.ok(
+      extra.z - main.z >= 3 && extra.z - main.z <= rules.scatter.offset,
+    );
+    assert.ok(Math.abs(extra.x - main.x) > 0.6);
+  }
+});
+test("unbroken melon converts a whole ingredient, excluding existing melon", (t) => {
+  t.mock.method(Math, "random", () => 0.999);
+  const g = marketRun(49);
+  hit(g, "melon");
+  assert.equal(g.stats.size, 39.2);
+  assert.equal(g.stats.fractions.sauce, 0);
+  assert.equal(g.stats.fractions.melon, 0.1);
+  assert.equal(g.stats.isMelon, false);
+  hit(g, "melon");
+  assert.equal(g.stats.fractions.melon, 1);
+  assert.equal(g.stats.status, "スイカ");
+  assert.equal(g.vanished, false);
+});
+test("breaking a melon at 50 converts flour and adds 28 mass of pure melon", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const g = marketRun(50);
+  hit(g, "melon");
+  assert.equal(g.stats.size, 52.8);
+  assert.equal(g.stats.fractions.flour, 0);
+  assert.ok(Math.abs(g.stats.fractions.melon * 52.8 - 47.8) < 1e-8);
+  assert.equal(g.stats.isMelon, true);
+  assert.equal(g.stats.stuck, false);
+});
+test("half melon transforms, dilution reverts and melon collision ends even a dash", () => {
+  const g = marketRun(25);
+  g.stats.absorb("melon", 25);
+  assert.equal(g.stats.isMelon, true);
+  g.stats.absorb("flour", 1);
+  assert.equal(g.stats.isMelon, false);
+  g.stats.absorb("melon", 1);
+  g.boost = 1;
+  hit(g, "melon");
+  assert.ok(g.vanished && g.collapsed);
+  assert.equal(g.drops.length, 0);
 });

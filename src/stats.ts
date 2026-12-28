@@ -1,5 +1,6 @@
 export const sizePerMass = 0.1;
 export const ingredients = {
+  melon: ["スイカ", "#85df40"],
   powder: ["火薬", "#dc86ff"],
   crow: ["カラス", "#8890ff"],
   flour: ["小麦粉", "#ffe4a6"],
@@ -28,6 +29,7 @@ export const gaugeScale = { octopus: 3 };
 export const displaySize = (n: number) => Number(n.toFixed(2));
 export const formatSize = (n: number) => displaySize(n) + "倍";
 const extras = [
+  "melon",
   "powder",
   "crow",
   "iron",
@@ -56,6 +58,7 @@ export class TakoyakiStats {
   size = 1;
   fractions: Record<Ingredient, number> = {
     ...recipes.plain,
+    melon: 0,
     powder: 0,
     crow: 0,
     plastic: 0,
@@ -91,10 +94,23 @@ export class TakoyakiStats {
     }
     this.size = Number((this.size - amount).toFixed(10));
   }
+  get isMelon() {
+    return Number(this.fractions.melon.toFixed(12)) >= 0.5;
+  }
+  convertToMelon() {
+    const candidates = (Object.keys(ingredients) as Ingredient[]).filter(
+      (k) => k !== "melon" && this.fractions[k] > 0,
+    );
+    const selected = candidates[Math.floor(Math.random() * candidates.length)];
+    this.fractions.melon += this.fractions[selected];
+    this.fractions[selected] = 0;
+    return ingredients[selected][0];
+  }
   get stuck() {
     return Number(this.fractions.taiyaki.toFixed(12)) > 0.5;
   }
   get status() {
+    if (this.isMelon) return "スイカ";
     if (this.stuck) return "たい焼き化・転がれない";
     const k = dominant(this.fractions);
     if (k === "flour") return "純粋なたこ焼き";

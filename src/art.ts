@@ -109,33 +109,7 @@ export function dumpling() {
     flakes.setMatrixAt(i, flake.matrix);
     flakes.setColorAt(i, bits[i % 4].color);
   }
-  const eyes = mat("#241529", 60);
-  for (const side of [-1, 1]) {
-    mesh(
-      ball,
-      new T.SphereGeometry(0.062, 16, 12),
-      eyes,
-      0.286 * side,
-      0.014,
-      0.744,
-    ).scale.y = 1.38;
-    mesh(
-      ball,
-      new T.SphereGeometry(0.017),
-      mayo,
-      0.286 * side - 0.015,
-      0.045,
-      0.801,
-    );
-  }
-  mesh(
-    ball,
-    new T.TorusGeometry(0.097, 0.018, 8, 24, Math.PI),
-    eyes,
-    0,
-    -0.075,
-    0.792,
-  ).rotation.z = Math.PI;
+  face(ball, mayo);
   const chips = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     mat("#ffffff", 24),
@@ -455,4 +429,77 @@ export function coat(ball: T.Group, mix: Mix) {
   chips.count = n;
   chips.instanceMatrix.needsUpdate = true;
   if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
+}
+
+function face(ball: T.Group, mayo: T.Material) {
+  const eyes = mat("#241529", 60);
+  for (const side of [-1, 1]) {
+    mesh(
+      ball,
+      new T.SphereGeometry(0.062, 16, 12),
+      eyes,
+      0.286 * side,
+      0.014,
+      0.744,
+    ).scale.y = 1.38;
+    mesh(
+      ball,
+      new T.SphereGeometry(0.017),
+      mayo,
+      0.286 * side - 0.015,
+      0.045,
+      0.801,
+    );
+  }
+  mesh(
+    ball,
+    new T.TorusGeometry(0.097, 0.018, 8, 24, Math.PI),
+    eyes,
+    0,
+    -0.075,
+    0.792,
+  ).rotation.z = Math.PI;
+}
+export function watermelon() {
+  const g = new T.Group();
+  const rind = texture(512, 256, (c) => {
+    c.fillStyle = "#9bd83b";
+    c.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 14; i++) {
+      for (let y = 0; y < 256; y++) {
+        const wobble =
+          3 * Math.sin(y * 0.091 + i * 3) +
+          1.5 * Math.sin(y * 0.28 + i) +
+          Math.sin(y * 2.4);
+        const x = ((i + 0.5) * 512) / 14 + wobble;
+        const w = 6 + 2 * Math.sin(y * 0.15 + i) + 1.5 * Math.cos(1.6 * y);
+        c.fillStyle = "#489636";
+        c.fillRect(x - w - 3, y, 2 * w + 6, 1);
+        c.fillStyle = "#12572e";
+        c.fillRect(x - w, y, 2 * w, 1);
+      }
+    }
+    const spot = c.createRadialGradient(128, 128, 4, 128, 128, 51);
+    spot.addColorStop(0, "#bce968");
+    spot.addColorStop(0.68, "#aade59ee");
+    spot.addColorStop(1, "#aade5900");
+    c.fillStyle = spot;
+    c.fillRect(74, 74, 108, 108);
+  });
+  mesh(
+    g,
+    new T.SphereGeometry(0.8, 48, 32),
+    new T.MeshPhongMaterial({ map: rind, shininess: 23 }),
+  );
+  face(g, mat("#fffce0"));
+  const stalk = mesh(
+    g,
+    new T.CylinderGeometry(0.025, 0.045, 0.14, 8),
+    mat("#516527"),
+    0,
+    0.845,
+    0,
+  );
+  stalk.rotation.z = 0.26;
+  return g;
 }

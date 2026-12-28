@@ -23,6 +23,7 @@ export const rules = {
   powderFactor: 1.5,
   aunt: { loss: 0.2, track: 0.15, reach: 0.18 },
   previousChance: 0.4,
+  scatter: { range: 0.74, offset: 15, variableGap: 0.48, tokenChance: 0.5 },
   stuckSpeed: 0.25,
   marketSize: { min: 18, max: 80 },
   marketGiantSize: { min: 120, max: 250 },
@@ -47,6 +48,7 @@ export const rules = {
 };
 
 export const breakables = {
+  melon: { mass: 28, unlock: 50, ingredient: "melon" },
   car: { mass: 18, unlock: 25, ingredient: "iron" },
   cone: { mass: 2, unlock: 2, ingredient: "plastic" },
   rock: { mass: 2.5, unlock: 5, ingredient: "stone" },
@@ -133,6 +135,7 @@ function buildStages() {
 export const stages = buildStages();
 export type Kind =
   | (typeof stages)[number]["target"]
+  | "melon"
   | "bomb"
   | "crow"
   | "aunt"
@@ -150,6 +153,7 @@ export type Drop = {
   recipe?: Recipe;
   direction?: number;
   origin?: number;
+  primary?: boolean;
 };
 function pick<T>(items: readonly T[]): T {
   return items[Math.floor(Math.random() * items.length)];
@@ -191,6 +195,7 @@ export function marketEncounter(): Omit<Drop, "x" | "z"> {
     "taiyaki",
     "rock",
     "cone",
+    "melon",
   ] as const);
   if (type === "rival" || type === "giant")
     return {
@@ -256,6 +261,7 @@ export class Run {
     const u = Math.min(1, (this.time - this.impact.time) / rules.knockbackTime);
     return 4 * u * (1 - u);
   }
+  vanished = false;
   stabbed = false;
   blast: { x: number; time: number } | null = null;
   notice: { text: string; time: number } | null = null;
@@ -322,6 +328,8 @@ export class Run {
         : -1;
   }
   isHazard(type: Kind, size = 0, player = this.stats.size) {
+    if (type === "melon")
+      return this.stats.isMelon || player < breakables.melon.unlock;
     if (type === "aunt") return true;
     if (type === "bomb") return player < rules.bomb.unlock;
     if (type === "crow") return player < rules.crow.repel;
@@ -395,44 +403,85 @@ export class Run {
 
     this.next = this.distance + 20 * rules.spacing;
   }
+  private scatterItems(first: boolean, current: Kind) {
+    const cfg = rules.scatter;
+    const x = first ? 0 : (Math.random() * 2 - 1) * cfg.range;
+    const z = this.next;
+    this.drops.push({ x, z, type: current, primary: true });
+    const extras: Omit<Drop, "x" | "z">[] = [];
+    if (this.preparing || Math.random() < rules.previousChance)
+      extras.push({
+        type: this.preparing ? this.level.target : this.level.previous.target,
+      });
+    if (!first && this.stage === 1) extras.push(marketEncounter());
+    if (extras.length === 2 && Math.random() < 0.5) extras.reverse();
+    // Offset secondary items along the road and keep the approach to the main pickup clear.
+    let priorX = 0;
+    for (const [i, item] of extras.entries()) {
+      const side =
+        Math.abs(x) < 0.15 ? (Math.random() < 0.5 ? -1 : 1) : -Math.sign(x);
+      const clearance = item.type === "aunt" ? 0.79 : 0.61;
+      const near = side * Math.min(rules.edge, x * side + clearance);
+      const edge = side * rules.edge;
+      const far = near + Math.random() * (edge - near);
+      const other =
+        i === 0
+          ? far
+          : Math.abs(edge - priorX) > Math.abs(near - priorX)
+            ? edge
+            : near;
+      const depth = first
+        ? 0
+        : extras.length === 1
+          ? 3 + Math.random() * (cfg.offset - 3)
+          : 3 + i * 8 + Math.random() * 4;
+      this.drops.push({ ...item, x: other, z: z + depth });
+      priorX = other;
+    }
+    if (first || Math.random() < cfg.tokenChance) {
+      const drift = (Math.random() - 0.5) * 0.55;
+      this.tokens.push({
+        x: Math.max(-rules.edge, Math.min(rules.edge, x + drift)),
+        z: z - 8 - Math.random() * 15,
+      });
+    }
+  }
   private spawn() {
-    // Keep the opening pickup accessible without steering.
     const first = this.row === 0;
-    const lane = first ? 1 : Math.floor(Math.random() * 3);
-    const jitter = first ? 0 : (2 * Math.random() - 1) * rules.laneJitter;
-    this.drops.push({
-      x: (lane - 1) * 0.65 + jitter,
-      z: this.next,
-      type: this.preparing ? this.level.previous.target : this.level.target,
-    });
-    const includePrevious =
-      this.stage > 0 && !this.preparing && Math.random() < rules.previousChance;
-    const paired = this.preparing || includePrevious;
-    const market = this.stage === 1 && !first;
-    if (paired || market || (!this.stage && !first)) {
-      const other = (lane + 1 + Math.floor(Math.random() * 2)) % 3;
-      if (paired)
+    const current = this.preparing
+      ? this.level.previous.target
+      : this.level.target;
+    if (!this.stage) {
+      const lane = first ? 1 : Math.floor(Math.random() * 3);
+      const x =
+        (lane - 1) * 0.65 +
+        (first ? 0 : (Math.random() * 2 - 1) * rules.laneJitter);
+      this.drops.push({ x, z: this.next, type: current });
+      if (!first) {
+        const other = (lane + 1 + Math.floor(Math.random() * 2)) % 3;
         this.drops.push({
           x: (other - 1) * 0.65,
           z: this.next,
-          type: this.preparing ? this.level.target : this.level.previous.target,
-        });
-      if (market || !this.stage) {
-        const x = ((paired ? 3 - lane - other : other) - 1) * 0.65;
-        this.drops.push({
-          x,
-          z: this.next,
-          ...(market ? marketEncounter() : highwayEncounter(other - 1)),
+          ...highwayEncounter(other - 1),
         });
       }
+      if (this.row % 2 === 0)
+        this.tokens.push({ x, z: this.next - 4.5 * rules.spacing });
+    } else {
+      this.scatterItems(first, current);
     }
-    // A floating token lines up with the next safe pickup.
-    if (this.row % 2 === 0)
-      this.tokens.push({
-        x: (lane - 1) * 0.65 + jitter,
-        z: this.next - 4.5 * rules.spacing,
-      });
     this.row++;
+    if (this.stage) {
+      const cfg = rules.scatter;
+      const tail = this.drops.at(-1)!.z - this.next;
+      const minimum = tail + (2 * cfg.range * rules.limit) / rules.steer;
+      const spread = Math.min(
+        this.level.gap * cfg.variableGap,
+        this.level.gap - minimum,
+      );
+      this.next += this.level.gap + (2 * Math.random() - 1) * spread;
+      return;
+    }
     // Allow a full change of lanes at the fastest speed within this gap.
     const farEnd = this.next + this.level.gap * (1 + rules.gapVariation);
     const speed = Math.min(
@@ -512,7 +561,14 @@ export class Run {
       if (Math.abs(d.x - this.x) > hitRadius) continue;
       // Resolve just one collision per row, even when radii overlap.
       this.drops = this.drops.filter((other) => other.z !== d.z);
-      if (this.boost && this.isHazard(d.type, d.size)) continue;
+      if (d.type === "melon" && this.stats.isMelon) {
+        this.vanished = true;
+        this.stats.size = 0;
+        this.event = null;
+        return;
+      }
+      if (this.boost && this.isHazard(d.type, d.size) && d.type !== "melon")
+        continue;
       if (d.type === "aunt") {
         this.stabbed = this.stats.foodShare >= 0.5;
         if (this.stabbed) this.stats.size = 0;
@@ -525,7 +581,9 @@ export class Run {
       }
       let effective = this.stats.size;
       const usePowder =
-        this.isHazard(d.type, d.size) && this.stats.powderMass >= 1;
+        !this.boost &&
+        this.isHazard(d.type, d.size) &&
+        this.stats.powderMass >= 1;
       if (usePowder) {
         effective *= r.powderFactor;
         this.stats.remove(sizePerMass, ["powder"]);
@@ -560,7 +618,22 @@ export class Run {
         this.event = null;
         return;
       }
-      if (d.type === "rival" || d.type === "taiyaki") {
+      if (d.type === "melon") {
+        const source = this.stats.convertToMelon();
+        const broken = effective >= breakables.melon.unlock;
+        if (broken)
+          this.stats.absorb("melon", breakables.melon.mass * sizePerMass);
+        else if (!this.boost) {
+          this.stats.size *= 1 - r.obstacleLoss;
+          this.shield = r.flash;
+        }
+        this.notify(
+          source +
+            "をスイカに変換！" +
+            (this.stats.isMelon ? "　スイカ化！" : ""),
+        );
+        if (!broken) return;
+      } else if (d.type === "rival" || d.type === "taiyaki") {
         const rival = d.size!;
         const outcome = rivalOutcome(effective, rival);
         const side = Math.sign(d.x - this.x) || Math.sign(d.x) || 1;
