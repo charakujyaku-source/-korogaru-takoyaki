@@ -7,6 +7,7 @@ import {
   highwayScale,
   catX,
   highwayEncounter,
+  marketEncounter,
   breakables,
   rivalMotion,
   type Kind,
@@ -183,10 +184,9 @@ test("each new stage offers safe previous items and an oversized hazard, then co
       g.tick(0);
     }
     assert.equal(g.preparing, false);
-    assert.ok(
-      g.drops.length > 0 && g.drops.every((d) => d.type === danger.type),
-    );
-    const next = g.drops[0];
+    assert.ok(g.drops.some((d) => d.type === food.type));
+    const next = g.drops.find((d) => d.type === danger.type)!;
+    assert.ok(next && !g.isHazard(next.type));
     g.distance = next.z;
     g.x = next.x;
     g.tick(0);
@@ -429,4 +429,99 @@ test("all new encounters can spawn in the highway pool", (t) => {
     t.mock.restoreAll();
   }
   assert.equal(kinds.size, 4);
+});
+
+function marketRun(size: number) {
+  const g = new Run();
+  g.stage = 1;
+  g.stats.size = size;
+  g.next = 10000;
+  return g;
+}
+test("bomb thresholds, powder expenditure and temporary size", () => {
+  const small = marketRun(31);
+  hit(small, "bomb");
+  assert.ok(small.blast);
+  assert.equal(small.stats.size, 24.8);
+  const g = marketRun(32);
+  hit(g, "bomb");
+  assert.equal(g.stats.size, 32.4);
+  assert.equal(g.stats.powderMass, 4);
+  hit(g, "cone");
+  assert.equal(g.stats.powderMass, 4);
+  g.stats.size *= 0.7;
+  const before = g.stats.size;
+  hit(g, "car");
+  assert.ok(Math.abs(g.stats.size - (before - 0.1 + 1.8)) < 1e-8);
+  assert.equal(g.stats.powderMass, 1.8);
+  assert.ok(g.stats.fractions.iron > 0);
+  assert.ok(g.isHazard("car"));
+});
+test("crow pecks, rebounds at 28 and is absorbed at 35", () => {
+  const g = marketRun(25);
+  hit(g, "crow");
+  assert.equal(g.stats.size, 20);
+  g.stats.size = 28;
+  hit(g, "crow");
+  assert.equal(g.impact?.type, "crow");
+  assert.equal(g.stats.size, 28);
+  g.stats.size = 35;
+  hit(g, "crow");
+  assert.equal(g.stats.size, 35.6);
+  assert.ok(Math.abs(g.stats.fractions.crow - 0.6 / 35.6) < 1e-10);
+});
+test("aunt tracks weakly, takes food first and pierces at exactly half", () => {
+  const g = marketRun(12);
+  g.stats.absorb("stone", 18);
+  g.drops = [{ x: -0.65, z: 35, type: "aunt" }];
+  g.tick(0);
+  assert.ok(g.drops[0].x > -0.65 && g.drops[0].x < -0.6);
+  hit(g, "aunt");
+  assert.equal(g.stats.size, 24);
+  assert.equal(g.stats.foodShare, 0.25);
+  assert.ok(Math.abs(g.stats.fractions.stone - 0.75) < 1e-8);
+  const fatal = marketRun(15);
+  fatal.stats.absorb("iron", 15);
+  hit(fatal, "aunt");
+  assert.ok(fatal.stabbed && fatal.collapsed);
+  const low = marketRun(1);
+  low.stats.absorb("stone", 29);
+  hit(low, "aunt");
+  assert.equal(low.stats.foodShare, 0);
+  assert.ok(Math.abs(low.stats.fractions.stone - 1) < 1e-8);
+});
+test("previous targets spawn after unlock with their own mass", (t) => {
+  t.mock.method(Math, "random", () => 0.1);
+  for (let i = 1; i < stages.length; i++) {
+    const g = new Run();
+    g.stage = i;
+    g.stats.size = g.level.unlock;
+    g.tick(0);
+    const old = g.drops.find((d) => d.type === g.level.previous.target)!;
+    assert.ok(old);
+    g.x = old.x;
+    g.distance = old.z;
+    g.tick(0);
+    assert.equal(g.stats.size, g.level.unlock + g.level.previous.gain);
+  }
+});
+test("market includes every requested encounter and both rival classes", (t) => {
+  const kinds = [];
+  for (let i = 0; i < 9; i++) {
+    t.mock.method(Math, "random", () => (i + 0.5) / 9);
+    const d = marketEncounter();
+    kinds.push(d.type === "rival" && d.size! >= 24 ? "giant" : d.type);
+    t.mock.restoreAll();
+  }
+  assert.deepEqual(kinds.sort(), [
+    "aunt",
+    "bomb",
+    "car",
+    "cone",
+    "crow",
+    "giant",
+    "rival",
+    "rock",
+    "taiyaki",
+  ]);
 });

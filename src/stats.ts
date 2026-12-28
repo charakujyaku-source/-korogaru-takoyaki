@@ -1,4 +1,7 @@
+export const sizePerMass = 0.1;
 export const ingredients = {
+  powder: ["火薬", "#dc86ff"],
+  crow: ["カラス", "#8890ff"],
   flour: ["小麦粉", "#ffe4a6"],
   sauce: ["ソース", "#c66a42"],
   plastic: ["プラスチック", "#ff5739"],
@@ -25,6 +28,8 @@ export const gaugeScale = { octopus: 3 };
 export const displaySize = (n: number) => Number(n.toFixed(2));
 export const formatSize = (n: number) => displaySize(n) + "倍";
 const extras = [
+  "powder",
+  "crow",
   "iron",
   "taiyaki",
   "plastic",
@@ -51,6 +56,8 @@ export class TakoyakiStats {
   size = 1;
   fractions: Record<Ingredient, number> = {
     ...recipes.plain,
+    powder: 0,
+    crow: 0,
     plastic: 0,
     stone: 0,
     iron: 0,
@@ -61,6 +68,29 @@ export class TakoyakiStats {
     mountain: 0,
     planet: 0,
   };
+  get foodShare() {
+    return Number((this.fractions.flour + this.fractions.sauce).toFixed(12));
+  }
+  get powderMass() {
+    return Number(
+      ((this.fractions.powder * this.size) / sizePerMass).toFixed(8),
+    );
+  }
+  // Remove the preferred ingredients first, then draw any shortfall
+  // proportionally from the rest. Re-normalise against the remaining size.
+  remove(amount: number, preferred: Ingredient[]) {
+    const f = this.fractions;
+    const share = preferred.reduce((sum, k) => sum + f[k], 0);
+    const loss = amount / this.size;
+    const preferredLoss = Math.min(share, loss);
+    for (const key of Object.keys(f) as Ingredient[]) {
+      const first = preferred.includes(key);
+      const group = first ? share : 1 - share;
+      const taken = first ? preferredLoss : loss - preferredLoss;
+      if (group > 0) f[key] *= Math.max(0, 1 - taken / group) / (1 - loss);
+    }
+    this.size = Number((this.size - amount).toFixed(10));
+  }
   get stuck() {
     return Number(this.fractions.taiyaki.toFixed(12)) > 0.5;
   }

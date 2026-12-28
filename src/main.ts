@@ -50,7 +50,9 @@ function screen(next: string) {
         ? "ひと休み"
         : g.won
           ? "ブラックホール誕生！"
-          : "たこ焼き崩壊";
+          : g.stabbed
+            ? "つまようじ！"
+            : "たこ焼き崩壊";
     el("#score").textContent =
       Math.floor(g.distance) +
       " m　" +
@@ -59,8 +61,9 @@ function screen(next: string) {
       g.score +
       " pt";
     if (g.collapsed)
-      el("small").textContent =
-        g.impact?.outcome === "shattered"
+      el("small").textContent = g.stabbed
+        ? "つまようじで刺された！"
+        : g.impact?.outcome === "shattered"
           ? g.impact.type === "taiyaki"
             ? "大きなたい焼きに粉砕された！"
             : "大きなたこ焼きに粉砕された！"

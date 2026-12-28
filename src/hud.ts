@@ -52,11 +52,16 @@ function composition(stats: TakoyakiStats) {
   mix.setAttribute("aria-label", labels.join("、"));
 }
 const octopus = gauge(".octopus");
+const powder = panel.querySelector<HTMLElement>("#powder")!;
 const status = panel.querySelector(".status")!;
 
 export function updateStats(stats: TakoyakiStats, goal: number) {
   size(formatSize(stats.size), (100 * stats.size) / goal);
   composition(stats);
+  const uses = Math.floor(stats.powderMass);
+  powder.hidden = uses === 0;
+  const text = "火薬　残り" + uses + "回";
+  if (powder.textContent !== text) powder.textContent = text;
   octopus(String(stats.octopus), (100 * stats.octopus) / gaugeScale.octopus);
   if (status.textContent !== stats.status) status.textContent = stats.status;
 }

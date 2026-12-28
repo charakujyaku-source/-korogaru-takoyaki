@@ -27,31 +27,6 @@ function asphalt() {
   map.anisotropy = 4;
   return map;
 }
-function signs() {
-  return texture(768, 192, (c) => {
-    c.fillStyle = "#086849";
-    c.fillRect(0, 0, 768, 192);
-    c.strokeStyle = "#ffffff";
-    c.lineWidth = 6;
-    c.strokeRect(5, 5, 758, 182);
-    c.fillStyle = "#fff";
-    c.font = "bold 48px sans-serif";
-    c.textAlign = "center";
-    c.fillText("湾岸線", 225, 87);
-    c.fillText("市街方面", 540, 87);
-    c.font = "bold 26px sans-serif";
-    c.fillText("BAY ROUTE", 225, 132);
-    c.fillText("CITY CENTER", 540, 132);
-    for (const x of [77, 686]) {
-      c.fillRect(x - 6, 62, 12, 81);
-      c.beginPath();
-      c.moveTo(x, 40);
-      c.lineTo(x - 29, 80);
-      c.lineTo(x + 29, 80);
-      c.fill();
-    }
-  });
-}
 export function highway(scene: T.Scene) {
   const root = new T.Group();
   scene.add(root);
@@ -61,14 +36,6 @@ export function highway(scene: T.Scene) {
   const vertices = road.attributes.position;
   mesh(root, road, new T.MeshBasicMaterial({ map }), 0, 0, -40).frustumCulled =
     false;
-  const signMap = signs();
-  const boards = Array.from({ length: 2 }, () =>
-    mesh(
-      root,
-      new T.PlaneGeometry(8, 2),
-      new T.MeshBasicMaterial({ map: signMap }),
-    ),
-  );
   const boxes = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial(),
@@ -156,14 +123,6 @@ export function highway(scene: T.Scene) {
     n = 0;
     let trees = 0,
       homes = 0;
-    for (let i = 0; i < 2; i++) {
-      const s = 36 + 60 * i - (d % 60),
-        x = offset(d, s);
-      boards[i].position.set(x, 6.45, -s + 0.2);
-      block(x, 6.5, -s, 11.8, 0.28, 0.35, "#455364");
-      for (const sign of [-1, 1])
-        block(x + sign * 5.64, 3.25, -s, 0.22, 6.5, 0.22, "#596c79");
-    }
     for (const side of [-1, 1]) {
       for (let i = -8; i < 47; i++) {
         const s = i * 2 - (d % 2),
