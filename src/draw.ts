@@ -39,6 +39,8 @@ const ring = mesh(
   new T.MeshBasicMaterial({ color: "#fff69d" }),
 );
 const ball = dumpling();
+const launched = ball.clone();
+scene.add(launched);
 scene.add(ball);
 const shade = new T.MeshBasicMaterial({
   map: texture(128, 128, (c) => {
@@ -180,7 +182,22 @@ export function draw(g: Run, menu: boolean, t: number) {
   ball.scale.setScalar(scale);
   contact.scale.setScalar(scale);
   contact.visible = !g.inSpace && !g.collapsed;
-  ball.position.set(x, y + 0.8 * scale, 0);
+  const lift = g.airborne;
+  ball.position.set(x, y + 0.8 * scale + 1.6 * lift, lift * 1.25);
+  const impact = g.impact;
+  const flight = impact ? (g.time - impact.time) / 0.72 : 1;
+  launched.visible =
+    impact?.outcome === "eject" && flight < 1 && !g.stage && !g.collapsed;
+  if (launched.visible && impact) {
+    const radius = highwayScale(impact.size);
+    launched.scale.setScalar(radius);
+    launched.position.set(
+      impact.x * 4.88 + impact.side * flight * 14,
+      0.8 * radius + flight * (15 - 17 * flight),
+      flight * 3,
+    );
+    launched.rotation.set(-flight * 11, 0, -impact.side * flight * 9);
+  }
   ball.rotation.set(menu ? -0.14 : -g.spin, menu ? 0.13 : 0, -x * 0.6);
   ball.visible =
     !g.won && !g.collapsed && (!g.shield || Math.floor(t * 9) % 2 === 0);

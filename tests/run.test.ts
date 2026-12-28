@@ -30,17 +30,38 @@ test("rocks remove ten percent, damage persists and collapse stops motion", () =
   assert.equal(boundary.stats.size, rules.collapse);
   assert.ok(boundary.collapsed);
 });
-test("rival winner takes the entire losing size, ties are neutral", () => {
+test("mass boundaries and partial rival gains", () => {
+  for (const [rival, outcome, expected] of [
+    [0.49, "crush", 1.245],
+    [0.5, "eject", 1.1],
+    [0.999, "eject", 1.1998],
+    [1, "tie", 1],
+    [1.001, "knockback", 0.8],
+    [1.5, "knockback", 0.8],
+    [1.501, "shattered", 0],
+  ] as const) {
+    const g = new Run();
+    hit(g, "rival", rival);
+    assert.equal(g.impact?.outcome, outcome);
+    assert.equal(g.stats.size, expected);
+    assert.equal(g.collapsed, expected === 0);
+    assert.equal(g.total, rival < 1 ? 1 : 0);
+  }
+});
+test("knockback moves the player, ends on the road and respects collapse", () => {
   const g = new Run();
-  assert.equal(g.compareRival(1.00000001), 0);
-  hit(g, "rival", 1);
-  assert.equal(g.stats.size, 1);
-  hit(g, "rival", 0.8);
-  assert.equal(g.stats.size, 1.8);
-  hit(g, "rival", 2.2);
-  assert.ok(g.collapsed);
-  assert.equal(g.victorSize, 4);
-  assert.equal(g.stats.size, 0);
+  g.stats.size = 2;
+  hit(g, "rival", 3);
+  assert.equal(g.stats.size, 1.6);
+  for (let i = 0; i < 10; i++) g.tick(0);
+  assert.ok(g.x < 0 && g.airborne > 0);
+  for (let i = 0; i < 20; i++) g.tick(0);
+  assert.equal(g.airborne, 0);
+  const small = new Run();
+  small.stats.size = 0.625;
+  hit(small, "rival", 0.8);
+  assert.equal(small.stats.size, 0.5);
+  assert.ok(small.collapsed);
 });
 test("composition tracks size-weighted absorption and retains proportions after losses", () => {
   const g = new Run(),
@@ -53,7 +74,7 @@ test("composition tracks size-weighted absorption and retains proportions after 
   hit(g, "rock");
   assert.deepEqual(f, mix);
   hit(g, "rival", 0.8);
-  assert.ok(Math.abs(f.sauce - (0.09 + 0.08) / 1.79) < 1e-8);
+  assert.ok(Math.abs(f.sauce - (0.09 + 0.016) / 1.15) < 1e-8);
   g.stats.absorb("mountain", 100);
   assert.ok(Math.abs(Object.values(f).reduce((a, b) => a + b) - 1) < 1e-8);
 });
@@ -221,13 +242,13 @@ test("octopus tokens charge one dash and do not change composition", () => {
   hit(g, "rival", 4.5);
   assert.equal(g.stats.size, 1);
   hit(g, "rival", 0.8);
-  assert.equal(g.stats.size, 1.8);
+  assert.equal(g.stats.size, 1.16);
   g.drops = [];
   g.next = 1000;
   for (let i = 0; i < rules.boostSeconds / rules.step; i++) g.tick(0);
   assert.equal(g.boost, 0);
   hit(g, "rock");
-  assert.equal(g.stats.size, 1.62);
+  assert.ok(Math.abs(g.stats.size - 1.044) < 1e-9);
 });
 test("dash passes locked targets without unlocking them", () => {
   const g = new Run();

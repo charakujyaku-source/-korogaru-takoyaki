@@ -59,9 +59,10 @@ function screen(next: string) {
       g.score +
       " pt";
     if (g.collapsed)
-      el("small").textContent = g.victorSize
-        ? "相手が" + formatSize(g.victorSize) + "に成長"
-        : "GAME OVER";
+      el("small").textContent =
+        g.impact?.outcome === "shattered"
+          ? "大きなたこ焼きに粉砕された！"
+          : "GAME OVER";
     start.textContent = mode === "pause" ? "▶　再開" : "▶　もう一度";
   }
 }

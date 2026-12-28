@@ -1,10 +1,14 @@
-import { displaySize, gaugeScale, TakoyakiStats } from "./stats.ts";
+import { gaugeScale, TakoyakiStats } from "./stats.ts";
 
 export const rules = {
   step: 1 / 60,
   collapse: 0.5,
   rockLoss: 0.1,
   obstacleLoss: 0.2,
+  crushShare: 0.5,
+  ejectShare: 0.2,
+  knockbackLoss: 0.2,
+  knockbackTime: 0.42,
   rivalSpeedRatio: 0.2,
   speed: 33,
   limit: 54,
@@ -107,6 +111,16 @@ export function rivalMotion(distance: number, z: number, size: number) {
     rotation: -travel / (0.8 * highwayScale(size)),
   };
 }
+// Size is proportional to mass. Compare in fixed-point units before HUD rounding.
+export function rivalOutcome(player: number, rival: number) {
+  const a = Math.round(player * 1e10),
+    b = Math.round(rival * 1e10);
+  if (2 * b < a) return "crush";
+  if (b < a) return "eject";
+  if (b === a) return "tie";
+  if (2 * b <= 3 * a) return "knockback";
+  return "shattered";
+}
 export class Run {
   stats = new TakoyakiStats();
   x = 0;
@@ -114,7 +128,18 @@ export class Run {
   get collapsed() {
     return this.stats.size <= rules.collapse;
   }
-  victorSize = 0;
+  impact: {
+    outcome: ReturnType<typeof rivalOutcome>;
+    time: number;
+    side: number;
+    x: number;
+    size: number;
+  } | null = null;
+  get airborne() {
+    if (this.impact?.outcome !== "knockback" || this.collapsed) return 0;
+    const u = Math.min(1, (this.time - this.impact.time) / rules.knockbackTime);
+    return 4 * u * (1 - u);
+  }
   shield = 0;
   next = 18 * rules.spacing;
   drops: Drop[] = [];
@@ -167,7 +192,12 @@ export class Run {
     return this.stage > 0 && this.stats.size < this.level.unlock;
   }
   compareRival(size: number) {
-    return Math.sign(displaySize(this.stats.size) - displaySize(size));
+    const outcome = rivalOutcome(this.stats.size, size);
+    return outcome === "tie"
+      ? 0
+      : outcome === "crush" || outcome === "eject"
+        ? 1
+        : -1;
   }
   isHazard(type: Kind, size = 0) {
     return (
@@ -186,6 +216,21 @@ export class Run {
       : highwayScale(this.stats.size);
   }
   get objective() {
+    if (
+      this.impact &&
+      this.time - this.impact.time < 0.85 &&
+      !this.stage &&
+      !this.breach &&
+      !this.ready
+    ) {
+      return {
+        crush: "粉砕！ 相手の質量を50%吸収",
+        eject: "場外！ 相手の質量を20%吸収",
+        tie: "引き分け",
+        knockback: "吹き飛ばされた！ 質量−20%",
+        shattered: "粉砕された！",
+      }[this.impact.outcome];
+    }
     if (this.breach) return "ガードレール突破！";
     if (this.ready) return "← 左右どちらかの端へ進んで突破 →";
     if (this.preparing)
@@ -269,9 +314,15 @@ export class Run {
       return;
     }
     this.shield = Math.max(0, this.shield - dt);
+    const recoil =
+      this.impact?.outcome === "knockback"
+        ? -this.impact.side *
+          2.6 *
+          Math.max(0, 1 - (this.time - this.impact.time) / r.knockbackTime)
+        : 0;
     this.x = Math.min(
       r.edge,
-      Math.max(-r.edge, this.x + dir * dt * r.steer * pace),
+      Math.max(-r.edge, this.x + dt * (dir * r.steer * pace + recoil)),
     );
     if (this.ready && Math.abs(this.x) >= r.edge) {
       this.event = { x: this.x, time: this.time, type: "rail" };
@@ -305,14 +356,25 @@ export class Run {
       if (this.boost && this.isHazard(d.type, d.size)) continue;
       if (d.type === "rival") {
         const rival = d.size!;
-        const result = this.compareRival(rival);
-        if (result === 0) return;
-        if (result < 0) {
-          this.victorSize = rival + this.stats.size;
+        const outcome = rivalOutcome(this.stats.size, rival);
+        const side = Math.sign(d.x - this.x) || Math.sign(d.x) || 1;
+        this.impact = { outcome, side, time: this.time, x: d.x, size: rival };
+        this.event = null;
+        if (outcome === "tie") return;
+        if (outcome === "shattered") {
           this.stats.size = 0;
           return;
         }
-        this.stats.absorb("rival", rival);
+        if (outcome === "knockback") {
+          this.stats.size = Number(
+            (this.stats.size * (1 - r.knockbackLoss)).toFixed(10),
+          );
+          return;
+        }
+        this.stats.absorb(
+          "rival",
+          rival * (outcome === "crush" ? r.crushShare : r.ejectShare),
+        );
       } else if (
         d.type === "rock" ||
         d.type === "cone" ||
@@ -334,7 +396,8 @@ export class Run {
           );
       }
       this.total++;
-      this.event = { x: d.x, time: this.time, type: d.type };
+      if (d.type !== "rival" || this.impact?.outcome === "crush")
+        this.event = { x: d.x, time: this.time, type: d.type };
       if (this.stats.size >= this.level.goal) {
         this.tokens = [];
         this.drops = [];
