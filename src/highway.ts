@@ -1,7 +1,8 @@
 import * as T from "three";
 import { mesh, texture } from "./art.ts";
-import { offset, turn } from "./terrain.ts";
+import { offset, turn, asphaltOffset, tileLength } from "./terrain.ts";
 
+const roadLength = 120;
 function asphalt() {
   const map = texture(1024, 1024, (c) => {
     c.fillStyle = "#46505e";
@@ -22,7 +23,7 @@ function asphalt() {
       for (const y of [0, 512]) c.fillRect(x, y, 12, 245);
   });
   map.wrapT = T.RepeatWrapping;
-  map.repeat.y = 10;
+  map.repeat.y = roadLength / tileLength;
   map.anisotropy = 4;
   return map;
 }
@@ -55,7 +56,7 @@ export function highway(scene: T.Scene) {
   const root = new T.Group();
   scene.add(root);
   const map = asphalt();
-  const road = new T.PlaneGeometry(11.6, 120, 1, 120);
+  const road = new T.PlaneGeometry(11.6, roadLength, 1, roadLength);
   road.rotateX(-Math.PI / 2);
   const vertices = road.attributes.position;
   mesh(root, road, new T.MeshBasicMaterial({ map }), 0, 0, -40).frustumCulled =
@@ -114,7 +115,7 @@ export function highway(scene: T.Scene) {
   return (active: boolean, d: number) => {
     root.visible = active;
     if (!active) return;
-    map.offset.y = -d / 12;
+    map.offset.y = asphaltOffset(d);
     for (let i = 0; i < vertices.count; i += 2) {
       const x = offset(d, 40 - vertices.getZ(i));
       vertices.setX(i, x - 5.8);

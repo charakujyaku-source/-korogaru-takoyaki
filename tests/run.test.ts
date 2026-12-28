@@ -106,7 +106,7 @@ test("generated courses can be completed by steering toward targets", () => {
     assert.equal(g.won, true);
   }
 });
-import { offset, turn } from "../src/terrain.ts";
+import { offset, turn, asphaltOffset, tileLength } from "../src/terrain.ts";
 test("curves share a continuous centerline and include both directions", () => {
   let left = false,
     right = false;
@@ -157,5 +157,41 @@ test("each new stage offers safe previous items and an oversized hazard, then co
     g.x = next.x;
     g.tick(0);
     assert.ok(g.stats.size >= g.level.unlock + g.level.gain);
+  }
+});
+
+test("asphalt stays aligned with world landmarks across tile boundaries", () => {
+  const landmark = 39;
+  for (const distance of [0, 1.75, 11.99, 12, 17.3, 29.5]) {
+    const ahead = landmark - distance;
+    const uv = ahead / tileLength + asphaltOffset(distance);
+    assert.ok(Math.abs((uv % 1) - ((landmark / tileLength) % 1)) < 1e-10);
+  }
+});
+
+test("all stages vary pickup gaps and lanes within reachable bounds", (t) => {
+  for (let stage = 0; stage < stages.length; stage++) {
+    const g = new Run();
+    g.stage = stage;
+    g.stats.size = g.level.start;
+    const nextGap = (v: number) => {
+      t.mock.method(Math, "random", () => v);
+      g.distance = g.next - 89;
+      g.tick(0);
+      t.mock.restoreAll();
+    };
+    g.next = 1089;
+    nextGap(0);
+    nextGap(0.999);
+    nextGap(0);
+    const pickups = g.drops.filter((d) => !g.isHazard(d.type, d.size));
+    const [a, b, c] = pickups;
+    assert.equal(a.x, 0);
+    assert.ok(b.x > 0 && c.x < 0);
+    assert.ok(b.z - a.z < g.level.gap && c.z - b.z > g.level.gap);
+    assert.ok(
+      ((b.z - a.z) * rules.steer) / rules.limit >=
+        1.3 + 2 * rules.laneJitter - 1e-8,
+    );
   }
 });

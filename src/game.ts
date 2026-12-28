@@ -9,6 +9,8 @@ export const rules = {
   limit: 18,
   acceleration: 0.011,
 
+  gapVariation: 0.35,
+  laneJitter: 0.06,
   steer: 2.1,
   flash: 0.35,
   edge: 0.85,
@@ -162,17 +164,12 @@ export class Run {
     this.next = this.distance + 20;
   }
   private spawn() {
-    // A fixed introduction gives the player time to learn each new target.
-    const lane =
-      this.row === 0
-        ? 1
-        : this.row === 1
-          ? 0
-          : this.row === 2
-            ? 2
-            : Math.floor(Math.random() * 3);
+    // Keep the opening pickup accessible without steering.
+    const first = this.row === 0;
+    const lane = first ? 1 : Math.floor(Math.random() * 3);
+    const jitter = first ? 0 : (2 * Math.random() - 1) * rules.laneJitter;
     this.drops.push({
-      x: (lane - 1) * 0.65,
+      x: (lane - 1) * 0.65 + jitter,
       z: this.next,
       type: this.preparing ? this.level.previous.target : this.level.target,
     });
@@ -183,19 +180,30 @@ export class Run {
         z: this.next,
         ...(this.preparing
           ? { type: this.level.target }
-          : this.row % 2 === 0
+          : Math.random() < 0.5
             ? {
                 type: "rival" as const,
-                size: [0.8, 2.2, 4.5, 1.4][(this.row / 2 - 1) % 4],
+                size: [0.8, 2.2, 4.5, 1.4][Math.floor(Math.random() * 4)],
               }
             : {
                 type:
-                  this.row % 4 === 1 ? ("rock" as const) : ("cone" as const),
+                  Math.random() < 0.5 ? ("rock" as const) : ("cone" as const),
               }),
       });
     }
     this.row++;
-    this.next += this.level.gap;
+    // Allow a full change of lanes at the fastest speed within this gap.
+    const farEnd = this.next + this.level.gap * (1 + rules.gapVariation);
+    const speed = Math.min(
+      rules.limit,
+      rules.speed + rules.acceleration * farEnd,
+    );
+    const minimum = (speed * (1.3 + 2 * rules.laneJitter)) / rules.steer;
+    const spread = Math.min(
+      this.level.gap * rules.gapVariation,
+      this.level.gap - minimum,
+    );
+    this.next += this.level.gap + (2 * Math.random() - 1) * spread;
   }
   tick(dir: number) {
     if (this.won || this.collapsed) return;
