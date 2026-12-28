@@ -176,16 +176,16 @@ test("all stages vary pickup gaps and lanes within reachable bounds", (t) => {
     g.stats.size = g.level.start;
     const nextGap = (v: number) => {
       t.mock.method(Math, "random", () => v);
-      g.distance = g.next - 89;
+      const z = g.next;
+      g.distance = z - rules.lookAhead + 2;
       g.tick(0);
       t.mock.restoreAll();
+      return g.drops.find((d) => d.z === z)!;
     };
-    g.next = 1089;
-    nextGap(0);
-    nextGap(0.999);
-    nextGap(0);
-    const pickups = g.drops.filter((d) => !g.isHazard(d.type, d.size));
-    const [a, b, c] = pickups;
+    g.next = 3000;
+    const a = nextGap(0),
+      b = nextGap(0.999),
+      c = nextGap(0);
     assert.equal(a.x, 0);
     assert.ok(b.x > 0 && c.x < 0);
     assert.ok(b.z - a.z < g.level.gap && c.z - b.z > g.level.gap);
@@ -235,4 +235,21 @@ test("dash passes locked targets without unlocking them", () => {
   hit(g, "house");
   assert.equal(g.stats.size, 5);
   assert.ok(g.preparing);
+});
+
+test("triple base speed with a lower average pickup rate across all stages", () => {
+  const g = new Run();
+  for (let i = 0; i < 60; i++) g.tick(0);
+  assert.ok(g.distance >= 33 && g.distance < 34);
+  assert.equal(g.stats.octopus, 0);
+  assert.equal(g.stats.size, 1);
+  const oldGaps = [14, 17, 20, 21, 22];
+  for (const [i, stage] of stages.entries()) {
+    assert.ok(
+      Math.abs(rules.speed / stage.gap - (0.8 * 11) / oldGaps[i]) < 1e-9,
+    );
+    assert.ok(
+      Math.abs(rules.limit / stage.gap - (0.8 * 18) / oldGaps[i]) < 1e-9,
+    );
+  }
 });

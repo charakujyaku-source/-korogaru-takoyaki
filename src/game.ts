@@ -5,10 +5,13 @@ export const rules = {
   collapse: 0.5,
   rockLoss: 0.1,
   obstacleLoss: 0.2,
-  speed: 11,
-  limit: 18,
+  speed: 33,
+  limit: 54,
   acceleration: 0.011,
 
+  // At triple speed, 3.75x spacing yields 20% fewer rows per second.
+  spacing: 3.75,
+  lookAhead: 130,
   gapVariation: 0.35,
   laneJitter: 0.06,
   steer: 2.1,
@@ -75,7 +78,14 @@ function buildStages() {
     const previous = progression[Math.max(0, i - 1)];
     const unlock = start + previous.gain * level.prep;
     goal = unlock + level.gain * level.count;
-    return { ...level, start, previous, unlock, goal };
+    return {
+      ...level,
+      gap: level.gap * rules.spacing,
+      start,
+      previous,
+      unlock,
+      goal,
+    };
   });
 }
 export const stages = buildStages();
@@ -92,7 +102,7 @@ export class Run {
   }
   victorSize = 0;
   shield = 0;
-  next = 18;
+  next = 18 * rules.spacing;
   drops: Drop[] = [];
   stage = 0;
 
@@ -182,7 +192,7 @@ export class Run {
     }
     this.stage++;
 
-    this.next = this.distance + 20;
+    this.next = this.distance + 20 * rules.spacing;
   }
   private spawn() {
     // Keep the opening pickup accessible without steering.
@@ -214,7 +224,10 @@ export class Run {
     }
     // A floating token lines up with the next safe pickup.
     if (this.row % 2 === 0)
-      this.tokens.push({ x: (lane - 1) * 0.65 + jitter, z: this.next - 4.5 });
+      this.tokens.push({
+        x: (lane - 1) * 0.65 + jitter,
+        z: this.next - 4.5 * rules.spacing,
+      });
     this.row++;
     // Allow a full change of lanes at the fastest speed within this gap.
     const farEnd = this.next + this.level.gap * (1 + rules.gapVariation);
@@ -256,7 +269,7 @@ export class Run {
     this.distance += delta;
     this.spin += delta / (0.81 * this.scale);
     if (this.ready) return;
-    while (this.next < this.distance + 90) this.spawn();
+    while (this.next < this.distance + rules.lookAhead) this.spawn();
     while (this.tokens.length && this.tokens[0].z <= this.distance) {
       const token = this.tokens.shift()!;
       if (
